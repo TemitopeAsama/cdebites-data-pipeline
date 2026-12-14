@@ -42,3 +42,4 @@ Overall Strategy: Daily freshness / daily batch with incremental loads.
 - Pull changed rows using a watermark + a lookback window to catch late changes.
 - Periodic ID reconciliation (compare source IDs with the warehouse) detects hard deletes. To check: whether Supabase soft-deletes or hard-deletes.
 
+S3 files timestamps are only seconds away from one another so they are not a reliable watermark. A reliable watermark would be the folder date + timestamp
