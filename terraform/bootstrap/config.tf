@@ -19,7 +19,7 @@ resource "aws_s3_bucket" "tf_state" {
   bucket = "temitopeasama-cdebites-tfstate"
 
   lifecycle {
-    prevent_destroy = false
+    prevent_destroy = true
   }
 }
 
