@@ -31,15 +31,3 @@ def get_target_session():
     profile_name=os.environ['AWS_PROFILE'],
     region_name=os.environ['AWS_REGION']
   )
-
-def run_query(query, params=None) -> pd.DataFrame:
-  """Run a read-only query and return the output as a DataFrame"""
-  settings = get_database_settings()
-
-  with psycopg.connect(**settings) as conn:
-      conn.read_only = True
-      with conn.cursor() as cursor:
-          cursor.execute(query, params)
-          columns = [col.name for col in cursor.description]
-          rows = cursor.fetchall()
-      return pd.DataFrame(rows, columns=columns)
