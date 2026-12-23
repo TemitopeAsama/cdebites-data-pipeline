@@ -22,6 +22,6 @@ resource "aws_iam_policy" "airbyte_raw_write" {
 }
 
 resource "aws_iam_user_policy_attachment" "airbyte_raw_write" {
-  user = aws_iam_user.airbyte.name
+  user       = aws_iam_user.airbyte.name
   policy_arn = aws_iam_policy.airbyte_raw_write.arn
 }

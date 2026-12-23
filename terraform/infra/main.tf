@@ -22,7 +22,7 @@ provider "aws" {
 }
 
 resource "aws_s3_bucket" "raw" {
-  bucket = "${var.name_prefix}-raw"
+  bucket        = "${var.name_prefix}-raw"
   force_destroy = true
 }
 
