@@ -1,0 +1,13 @@
+version: 2
+
+sources:
+  - name: s3_telemetry
+    description: City Bites application and courier telemetry.
+
+    config:
+      meta:
+        external_location: "s3://cdebites-raw/bronze/s3_telemetry/{name}/**/*.parquet"
+
+    tables:
+      - name: app_events
+      - name: driver_gps_pings

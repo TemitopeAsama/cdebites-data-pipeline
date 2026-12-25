@@ -1,0 +1,17 @@
+version: 2
+
+sources:
+  - name: supabase
+    description: CDEBites transactional and operational data
+    
+    config:
+      meta:
+        external_locations: "s3://cdebites-raw/bronze/supabase/{name}/**/*.parquet"
+
+    tables:
+      - name: couriers
+      - name: restaurants
+      - name: users
+      - name: orders
+      - name: order_items
+      - name: payments

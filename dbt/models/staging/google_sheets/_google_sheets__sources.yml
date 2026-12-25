@@ -1,0 +1,15 @@
+version: 2
+
+sources:
+  - name: google_sheets
+    description: CDEBites business operations data
+    
+    config:
+      meta:
+        external_locations: "s3://cdebites-raw/bronze/google_sheets/{name}/**/*.parquet"
+
+    tables:
+      - name: support_refunds_disputes
+      - name: restaurant_commission_contracts
+      - name: marketing_campaign_promos
+      - name: courier_shifts_incentives
