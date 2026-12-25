@@ -1,0 +1,16 @@
+name: cdebites
+version: "1.0.0"
+config-version: 2
+
+profile: "cdebites"
+
+model-paths: ["models"]
+
+models:
+  cdebites:
+    staging:
+      +materialized: view
+    intermediate:
+      +materialized: view
+    marts:
+      +materialized: table
