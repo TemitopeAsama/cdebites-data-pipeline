@@ -10,5 +10,7 @@ __pycache__/
 *.py[cod]
 *$py.class
 # Airflow runtime files
+# Airflow runtime files
+.airflow/
 airflow/logs/
 airflow/config/airflow.cfg
