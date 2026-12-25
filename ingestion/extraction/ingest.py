@@ -2,9 +2,9 @@ import os
 
 from dotenv import load_dotenv
 
-from common.audit import add_audit_columns
-from common.settings import get_target_session
-from common.storage import build_key, stringify_uuids, write_parquet_to_s3
+from ingestion.common.audit import add_audit_columns
+from ingestion.common.settings import get_target_session
+from ingestion.common.storage import build_key, stringify_uuids, write_parquet_to_s3
 
 
 def ingest(df, source_system, source_object, logical_date, run_id, attempt_number=1) -> dict:

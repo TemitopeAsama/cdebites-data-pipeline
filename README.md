@@ -59,8 +59,8 @@ This example creates a single order in memory, adds audit metadata and prints it
 PYTHONPATH=ingestion .venv/bin/python - <<'PY'
 from datetime import date
 import pandas as pd
-from common.audit import add_audit_columns
-from common.storage import build_key
+from ingestion.common.audit import add_audit_columns
+from ingestion.common.storage import build_key
 
 day = date(2026, 10, 1)
 orders = pd.DataFrame({"order_id": [1]})

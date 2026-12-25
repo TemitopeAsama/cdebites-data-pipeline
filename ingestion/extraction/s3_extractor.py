@@ -5,7 +5,7 @@ from datetime import date
 import pandas as pd
 from dotenv import load_dotenv
 
-from common.settings import get_source_session
+from ingestion.common.settings import get_source_session
 
 def list_partition_objects(s3, bucket:str, prefix: str ) -> list[str]:
   """Returns bucket objects, sizes in bytes, etag, and modification times under the S3 prefix."""

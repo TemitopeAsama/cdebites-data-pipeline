@@ -3,7 +3,7 @@ import pandas as pd
 import pyarrow.parquet as pq
 import psycopg
 from psycopg import sql
-from common.settings import get_database_settings
+from ingestion.common.settings import get_database_settings
 
 def run_query(query, params=None) -> pd.DataFrame:
   """Run a read-only query and return the output as a DataFrame"""
