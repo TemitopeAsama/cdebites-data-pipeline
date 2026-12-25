@@ -21,7 +21,7 @@ def list_partition_objects(s3, bucket:str, prefix: str ) -> list[str]:
             "key": obj["Key"],
             "size_bytes": obj["Size"],
             "last_modified": obj["LastModified"],
-            "etag": obj["Etag"]
+            "etag": obj["ETag"]
           }
         )
   return sorted(objects, key=lambda o: o["key"])
