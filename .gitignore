@@ -1,16 +1,39 @@
-.vscode
+# Local settings and credentials
+.DS_Store
+.vscode/
 .env
-.terraform/
+.env.*
+!.env.example
+.aws/
+
+# Python and Jupyter
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Terraform working directories, state and local variables
 .terraform/
 *.tfstate
 *.tfstate.*
 *.tfvars
-# Python bytecode and cache
-__pycache__/
-*.py[cod]
-*$py.class
+*.tfvars.json
+*.tfplan
+
 # Airflow runtime files
-# Airflow runtime files
-.airflow/
-airflow/logs/
-airflow/config/airflow.cfg
+/.airflow/
+/airflow/logs/
+/airflow/config/airflow.cfg
+
+# dbt local settings and generated files
+/dbt/.user.yml
+/dbt/profiles.yml
+/dbt/logs/
+/dbt/target/
+/dbt/dbt_packages/
+
+# Local DuckDB databases
+*.duckdb
+*.duckdb.wal
