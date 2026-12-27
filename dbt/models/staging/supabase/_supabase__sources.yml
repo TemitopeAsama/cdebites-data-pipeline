@@ -6,7 +6,7 @@ sources:
     
     config:
       meta:
-        external_locations: "s3://cdebites-raw/bronze/supabase/{name}/**/*.parquet"
+        external_location: "s3://cdebites-raw/bronze/supabase/{name}/**/*.parquet"
 
     tables:
       - name: couriers
