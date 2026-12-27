@@ -5,6 +5,8 @@ config-version: 2
 profile: "cdebites"
 
 model-paths: ["models"]
+analysis-paths: ["analyses"]
+macro-paths: ["macros"]
 
 models:
   cdebites:
