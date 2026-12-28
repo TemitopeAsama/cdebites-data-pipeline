@@ -1,0 +1,41 @@
+version: 2
+models:
+- name: mart_campaign_performance
+  columns:
+  - name: campaign_promo_id
+    data_tests:
+    - unique
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_promotions')
+          field: campaign_promo_id
+- name: mart_customer_performance
+  columns:
+  - name: user_id
+    data_tests:
+    - unique
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_users')
+          field: user_id
+  - name: customer_segment
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - No completed orders
+          - One-time customer
+          - Repeat customer
+- name: mart_app_journey_performance
+  columns:
+  - name: date_key
+    data_tests:
+    - unique
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_date')
+          field: date_key
