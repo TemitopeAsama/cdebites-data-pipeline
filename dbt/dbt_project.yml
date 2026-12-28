@@ -12,7 +12,7 @@ models:
   cdebites:
     staging:
       +materialized: view
-    intermediate:
-      +materialized: view
-    marts:
-      +materialized: table
+    # intermediate:
+    #   +materialized: view
+    # marts:
+    #   +materialized: table
