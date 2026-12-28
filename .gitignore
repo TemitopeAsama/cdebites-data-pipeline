@@ -29,6 +29,7 @@ __pycache__/
 
 # dbt local settings and generated files
 /dbt/.user.yml
+/dbt/ci/.user.yml
 /dbt/profiles.yml
 /dbt/logs/
 /dbt/target/
