@@ -1,0 +1,37 @@
+version: 2
+models:
+- name: mart_daily_financial_performance
+  columns:
+  - name: date_key
+    data_tests:
+    - unique
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_date')
+          field: date_key
+- name: mart_restaurant_profitability
+  columns:
+  - name: restaurant_id
+    data_tests:
+    - unique
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_restaurants')
+          field: restaurant_id
+- name: mart_payment_performance
+  columns:
+  - name: date_key
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_date')
+          field: date_key
+  - name: payment_method
+    data_tests:
+    - not_null
+  - name: currency
+    data_tests:
+    - not_null
