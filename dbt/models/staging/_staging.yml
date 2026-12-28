@@ -1,0 +1,248 @@
+version: 2
+
+models:
+  - name: stg_users
+    columns:
+      - name: user_id
+        data_tests:
+          - unique
+          - not_null
+
+  - name: stg_restaurants
+    columns:
+      - name: restaurant_id
+        data_tests:
+          - unique
+          - not_null
+
+  - name: stg_couriers
+    columns:
+      - name: courier_id
+        data_tests:
+          - unique
+          - not_null
+
+  - name: stg_orders
+    columns:
+      - name: order_id
+        data_tests:
+          - unique
+          - not_null
+
+      - name: user_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_users')
+                field: user_id
+
+      - name: restaurant_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_restaurants')
+                field: restaurant_id
+
+      - name: courier_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_couriers')
+                field: courier_id
+
+      - name: placed_at
+        data_tests:
+          - not_null
+
+      - name: order_status
+        data_tests:
+          - not_null
+
+  - name: stg_order_items
+    columns:
+      - name: order_item_id
+        data_tests:
+          - unique
+          - not_null
+
+      - name: order_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_orders')
+                field: order_id
+
+      - name: quantity
+        data_tests:
+          - not_null
+
+      - name: unit_price
+        data_tests:
+          - not_null
+
+  - name: stg_payments
+    columns:
+      - name: payment_id
+        data_tests:
+          - unique
+          - not_null
+
+      - name: order_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_orders')
+                field: order_id
+
+      - name: payment_status
+        data_tests:
+          - not_null
+
+      - name: amount
+        data_tests:
+          - not_null
+
+  - name: stg_support_refunds_disputes
+    columns:
+      - name: ticket_id
+        data_tests:
+          - unique
+          - not_null
+
+      - name: order_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_orders')
+                field: order_id
+
+      - name: status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['approved', 'pending']
+
+      - name: refund_amount
+        data_tests:
+          - not_null
+
+  - name: stg_restaurant_commission_contracts
+    columns:
+      - name: contract_id
+        data_tests:
+          - unique
+          - not_null
+
+      - name: restaurant_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_restaurants')
+                field: restaurant_id
+
+      - name: commission_pct
+        data_tests:
+          - not_null
+
+      - name: effective_from
+        data_tests:
+          - not_null
+
+  - name: stg_courier_shifts_incentives
+    columns:
+      - name: shift_id
+        data_tests:
+          - unique
+          - not_null
+
+      - name: courier_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_couriers')
+                field: courier_id
+
+      - name: shift_start_ts
+        data_tests:
+          - not_null
+
+      - name: shift_end_ts
+        data_tests:
+          - not_null
+
+      - name: base_hourly_rate
+        data_tests:
+          - not_null
+
+  - name: stg_marketing_campaign_promos
+    columns:
+      - name: campaign_promo_id
+        data_tests:
+          - unique
+          - not_null
+
+      - name: promo_code
+        data_tests:
+          - unique
+          - not_null
+
+      - name: discount_type
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['percentage', 'fixed_amount']
+
+      - name: discount_value
+        data_tests:
+          - not_null
+
+      - name: start_date
+        data_tests:
+          - not_null
+
+      - name: end_date
+        data_tests:
+          - not_null
+
+  - name: stg_app_events
+    columns:
+      - name: event_id
+        data_tests:
+          - unique
+          - not_null
+
+      - name: event_name
+        data_tests:
+          - not_null
+
+      - name: event_timestamp
+        data_tests:
+          - not_null
+
+  - name: stg_driver_gps_pings
+    columns:
+      - name: ping_id
+        data_tests:
+          - unique
+          - not_null
+
+      - name: courier_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_couriers')
+                field: courier_id
+
+      - name: ping_timestamp
+        data_tests:
+          - not_null
