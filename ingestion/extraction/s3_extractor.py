@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 
 from ingestion.common.settings import get_source_session
 
+
 def list_partition_objects(s3, bucket:str, prefix: str ) -> list[str]:
   """Returns bucket objects, sizes in bytes, etag, and modification times under the S3 prefix."""
   paginator = s3.get_paginator('list_objects_v2')

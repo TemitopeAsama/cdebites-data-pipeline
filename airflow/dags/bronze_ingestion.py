@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
-from airflow.sdk import dag, task, task_group, get_current_context
+from airflow.sdk import dag, get_current_context, task, task_group
 
 
 @dag(
@@ -20,9 +20,9 @@ def bronze_ingestion():
 
     @task
     def ingest_source(source_system, source_object):
+        from ingestion.extraction.gsheets_extractor import extract_sheet
         from ingestion.extraction.ingest import ingest
         from ingestion.extraction.supabase_extractor import extract_table
-        from ingestion.extraction.gsheets_extractor import extract_sheet
 
         context = get_current_context()
         logical_date = context["dag_run"].run_after.date()

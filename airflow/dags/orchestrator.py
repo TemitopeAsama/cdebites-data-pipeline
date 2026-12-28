@@ -1,9 +1,9 @@
 from datetime import datetime, timezone
 
-from airflow.sdk import dag
 from airflow.providers.standard.operators.trigger_dagrun import (
     TriggerDagRunOperator,
 )
+from airflow.sdk import dag
 
 
 @dag(

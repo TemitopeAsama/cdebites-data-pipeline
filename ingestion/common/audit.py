@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 
+
 def add_audit_columns(df, source_system, source_object, logical_date, run_id, attempt_number=1):
   """Return a copy with source details, run metadata, and a UTC ingestion timestamp."""
   df = df.copy()

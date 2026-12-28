@@ -1,6 +1,6 @@
 from datetime import date, datetime, timedelta, timezone
 
-from airflow.sdk import dag, task, task_group, get_current_context
+from airflow.sdk import dag, get_current_context, task, task_group
 
 
 @dag(

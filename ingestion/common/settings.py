@@ -1,6 +1,8 @@
 import os
+
 import boto3
 from dotenv import load_dotenv
+
 
 def get_database_settings():
   """Load Supabase connection parameters from the environment for psycopg."""
