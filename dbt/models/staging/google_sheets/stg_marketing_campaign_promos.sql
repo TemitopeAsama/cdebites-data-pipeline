@@ -1,7 +1,7 @@
 select
     campaign_promo_id,
     trim(campaign_name) as campaign_name,
-    promo_code,
+    upper(trim(promo_code)) as promo_code,
     lower(trim(discount_type)) as discount_type,
     cast(discount_value as decimal(12, 4)) as discount_value,
     cast(min_order_subtotal as decimal(12, 2)) as min_order_subtotal,

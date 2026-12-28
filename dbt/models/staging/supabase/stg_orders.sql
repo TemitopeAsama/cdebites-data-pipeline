@@ -5,7 +5,7 @@ select
     user_id,
     restaurant_id,
     courier_id,
-    promo_code,
+    upper(trim(promo_code)) as promo_code,
     lower(trim(order_status)) as order_status,
 
     delivery_latitude,
