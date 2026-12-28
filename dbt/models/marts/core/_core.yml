@@ -1,0 +1,307 @@
+version: 2
+models:
+- name: dim_users
+  columns:
+  - name: user_id
+    data_tests:
+    - unique
+    - not_null
+- name: dim_restaurants
+  columns:
+  - name: restaurant_id
+    data_tests:
+    - unique
+    - not_null
+- name: dim_couriers
+  columns:
+  - name: courier_id
+    data_tests:
+    - unique
+    - not_null
+- name: dim_promotions
+  columns:
+  - name: campaign_promo_id
+    data_tests:
+    - unique
+    - not_null
+- name: dim_date
+  columns:
+  - name: date_key
+    data_tests:
+    - unique
+    - not_null
+- name: dim_time
+  columns:
+  - name: time_key
+    data_tests:
+    - unique
+    - not_null
+- name: fct_orders
+  columns:
+  - name: order_id
+    data_tests:
+    - unique
+    - not_null
+  - name: date_key
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_date')
+          field: date_key
+  - name: time_key
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_time')
+          field: time_key
+  - name: order_status
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - placed
+          - preparing
+          - picked_up
+          - delivered
+          - cancelled
+  - name: user_id
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_users')
+          field: user_id
+  - name: restaurant_id
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_restaurants')
+          field: restaurant_id
+  - name: courier_id
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_couriers')
+          field: courier_id
+  - name: campaign_promo_id
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_promotions')
+          field: campaign_promo_id
+- name: fct_order_items
+  columns:
+  - name: order_item_id
+    data_tests:
+    - unique
+    - not_null
+  - name: order_id
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('fct_orders')
+          field: order_id
+  - name: date_key
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_date')
+          field: date_key
+  - name: time_key
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_time')
+          field: time_key
+  - name: user_id
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_users')
+          field: user_id
+  - name: restaurant_id
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_restaurants')
+          field: restaurant_id
+- name: fct_payments
+  columns:
+  - name: payment_id
+    data_tests:
+    - unique
+    - not_null
+  - name: order_id
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('fct_orders')
+          field: order_id
+  - name: date_key
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_date')
+          field: date_key
+  - name: time_key
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_time')
+          field: time_key
+  - name: user_id
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_users')
+          field: user_id
+  - name: restaurant_id
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_restaurants')
+          field: restaurant_id
+  - name: payment_status
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - succeeded
+          - failed
+- name: fct_refunds
+  columns:
+  - name: ticket_id
+    data_tests:
+    - unique
+    - not_null
+  - name: order_id
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('fct_orders')
+          field: order_id
+        config:
+          severity: warn
+  - name: date_key
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_date')
+          field: date_key
+  - name: time_key
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_time')
+          field: time_key
+  - name: user_id
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_users')
+          field: user_id
+  - name: restaurant_id
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_restaurants')
+          field: restaurant_id
+- name: fct_courier_shifts
+  columns:
+  - name: shift_id
+    data_tests:
+    - unique
+    - not_null
+  - name: courier_id
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_couriers')
+          field: courier_id
+  - name: date_key
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_date')
+          field: date_key
+  - name: time_key
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_time')
+          field: time_key
+- name: fct_app_sessions
+  columns:
+  - name: session_id
+    data_tests:
+    - unique
+    - not_null
+  - name: order_id
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('fct_orders')
+          field: order_id
+  - name: date_key
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_date')
+          field: date_key
+  - name: time_key
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_time')
+          field: time_key
+- name: fct_driver_gps_pings
+  columns:
+  - name: ping_id
+    data_tests:
+    - unique
+    - not_null
+  - name: order_id
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('fct_orders')
+          field: order_id
+  - name: courier_id
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_couriers')
+          field: courier_id
+  - name: date_key
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_date')
+          field: date_key
+  - name: time_key
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_time')
+          field: time_key
