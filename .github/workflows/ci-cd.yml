@@ -1,0 +1,64 @@
+name: CDEBites CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE_NAME: cdebites-pipeline
+
+jobs:
+  build-test-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build Docker image
+        run: |
+          docker build -t "$IMAGE_NAME:$GITHUB_SHA" .
+
+      - name: Test Python dependencies
+        run: |
+          docker run --rm --entrypoint python \
+            "$IMAGE_NAME:$GITHUB_SHA" \
+            -c "import airflow, boto3, pandas, pyarrow, psycopg, gspread, duckdb; print('All imports successful')"
+
+      - name: Verify Airflow
+        run: |
+          docker run --rm --entrypoint airflow \
+            "$IMAGE_NAME:$GITHUB_SHA" version
+
+      - name: Verify dbt
+        run: |
+          docker run --rm --entrypoint dbt \
+            "$IMAGE_NAME:$GITHUB_SHA" --version
+
+      - name: Publish image to Docker Hub
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          printf '%s' "$DOCKERHUB_TOKEN" | docker login \
+            -u "$DOCKERHUB_USERNAME" --password-stdin
+
+          REMOTE_IMAGE="$DOCKERHUB_USERNAME/$IMAGE_NAME"
+
+          docker tag "$IMAGE_NAME:$GITHUB_SHA" "$REMOTE_IMAGE:$GITHUB_SHA"
+          docker tag "$IMAGE_NAME:$GITHUB_SHA" "$REMOTE_IMAGE:latest"
+
+          docker push "$REMOTE_IMAGE:$GITHUB_SHA"
+          docker push "$REMOTE_IMAGE:latest"
+
+          docker logout
