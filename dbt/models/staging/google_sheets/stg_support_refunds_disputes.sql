@@ -1,0 +1,16 @@
+select
+    ticket_id,
+    order_id,
+    lower(trim(reason)) as reason,
+    cast(refund_amount as decimal(12, 2)) as refund_amount,
+    lower(trim(status)) as status,
+    cast(created_at as timestamptz) as created_at,
+
+    ingested_at,
+    run_id,
+    source_system,
+    source_object,
+    logical_date,
+    attempt_number
+
+from {{ source('google_sheets', 'support_refunds_disputes') }}
