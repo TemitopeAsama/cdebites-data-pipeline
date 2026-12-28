@@ -4,7 +4,7 @@ How much does a food delivery order contribute after discounts, refunds and cour
 
 **12 source datasets · 46 dbt models · 6 dimensions · 7 facts · 10 department reports · 204 tests defined**
 
-[Business questions](#business-questions) · [Architecture](#architecture) · [Core schema](#core-schema) · [Reports](#department-reports) · [Run locally](#run-locally) · [Key findings](#key-findings) · [Recommendations](#recommendations)
+[Business questions](#business-questions) · [Architecture](#architecture) · [Core schema](#core-schema) · [Reports](#department-reports) · [Run locally](#run-locally) · [Key findings](#key-findings)
 
 ## The business problem
 
@@ -71,36 +71,31 @@ Python extracts batches into dated Parquet files. DuckDB reads those files direc
 | Python 3.14, psycopg, boto3, gspread | Read PostgreSQL tables, S3 partitions and worksheets. |
 | pandas and PyArrow | Assemble batches, add audit fields and serialize Parquet. |
 | Amazon S3 | Store bronze data by source, object and logical date. |
-| Apache Airflow and Docker Compose | Run ingestion tasks and provide local scheduler, worker and UI services. |
+| Apache Airflow and Docker Compose | Schedule ingestion and dbt with LocalExecutor. PostgreSQL stores Airflow metadata. |
 | dbt Core, dbt-duckdb and DuckDB | Query external Parquet, build views and test relationships. |
 | Terraform | Provision the versioned bucket and S3 state backend. |
-| uv and sqlfmt | Pin Python dependencies and check staged SQL before commits. |
+| uv and sqlfmt | Manage the local Python environment and check staged SQL before commits. |
 
-### Capstone checklist
+### Runtime architecture
 
-| Capability | Status | Implementation |
-| --- | --- | --- |
-| Object storage and lineage | Implemented | [Parquet writer](ingestion/common/storage.py) and [six audit fields](ingestion/common/audit.py) |
-| Repeatable batch writes | Implemented | [One destination key per object and logical date](ingestion/extraction/ingest.py) |
-| Incremental extraction | Partial | [Daily telemetry partitions](ingestion/extraction/s3_extractor.py) alongside full database and sheet snapshots |
-| Orchestration and retries | Partial | The daily orchestrator waits for ingestion before running dbt. Failure alerts remain planned. |
-| Dimensional modeling | Implemented | [Core facts and dimensions](dbt/models/marts/core/) |
-| Data quality | Implemented | [Checks across all six model directories](#data-quality-and-validation) |
-| Infrastructure as code | Implemented | [State bootstrap](terraform/bootstrap/) and [AWS resources](terraform/infra/) |
-| Delivery automation | Partial | [Local SQL hook](.githooks/pre-commit) and [Compose configuration](airflow/docker-compose.yaml). CI and registry publishing are pending. |
-| Department reports | Implemented | [Ten views](#department-reports) covering finance, marketing and operations |
+The [root Dockerfile](Dockerfile) packages the Python extractors, DAGs and dbt project in an Airflow 3.4.1 image running Python 3.14. [Docker Compose](airflow/docker-compose.yaml) runs the scheduler, API server, DAG processor and triggerer alongside PostgreSQL 16. LocalExecutor runs tasks on the scheduler host. The triggerer handles waits between DAG runs.
+
+PostgreSQL stores run history and task state. DuckDB runs the analytical queries against S3. The local `dbt/` directory is mounted at `/opt/airflow/dbt`, so the host and containers share the same models and DuckDB file.
 
 ## Project structure
 
 ```text
 cdebites-data-pipeline/
-├── airflow/dags/                      Orchestration, ingestion, backfill and dbt
+├── Dockerfile                         Airflow image with ingestion and dbt
+├── airflow/
+│   ├── docker-compose.yaml            Airflow services and PostgreSQL
+│   └── dags/                          Orchestration, ingestion, backfill and dbt
 ├── ingestion/
 │   ├── extraction/                    Source readers and shared ingestion step
 │   └── common/                        AWS sessions, database settings, audit and storage
 ├── dbt/
 │   ├── analyses/profiling/            20 diagnostic queries
-│   ├── macros/                        Column, key and relationship profiling
+│   ├── macros/                        Snapshot selection and data profiling
 │   └── models/
 │       ├── staging/                   Source definitions and cleaned views
 │       ├── intermediate/              Orders, costs, sessions and GPS summaries
@@ -140,6 +135,8 @@ A retry for the same source, object and date writes to the same key. The current
 
 ### 3. Standardize and test the sources
 
+Orders and support tickets each use the [latest snapshot](dbt/macros/latest_snapshot.sql) for their own source. The macro keeps every row from the maximum logical date, including any duplicates within that batch.
+
 [Staging](dbt/models/staging/) converts spreadsheet values to dates and decimals, standardizes status labels and trims and uppercases promotion codes on both sides of the campaign join. [GPS staging](dbt/models/staging/s3_telemetry/stg_driver_gps_pings.sql) keeps the earliest received record for each ping ID, using ingestion time to break ties, and maps a heading of 360° to 0°.
 
 ### 4. Reconstruct each order
@@ -154,9 +151,9 @@ A retry for the same source, object and date writes to the same key. The current
 
 The seven facts preserve different levels of detail. Start with orders for contribution analysis, then inspect lines, payment attempts, support tickets, shifts, sessions or GPS pings. The [schema](#core-schema) identifies which keys to use.
 
-## Airflow DAG
+## Airflow orchestration
 
-Trigger `telemetry_backfill` for the historical partitions. At 02:00 UTC each day, [`pipeline_orchestrator`](airflow/dags/orchestrator.py) runs `bronze_ingestion` and waits for it to finish before starting `dbt_transformation`. Both ingestion DAGs run one task at a time and allow two retries with a two-minute delay.
+Trigger `telemetry_backfill` for the historical partitions. At 02:00 UTC each day, [`pipeline_orchestrator`](airflow/dags/orchestrator.py) runs [`bronze_ingestion`](airflow/dags/bronze_ingestion.py) and waits for it to succeed before starting [`dbt_transformation`](airflow/dags/dbt_transformation.py). Both ingestion DAGs run one task at a time and allow two retries with a two-minute delay.
 
 | Task group | Tasks | Logical date |
 | --- | ---: | --- |
@@ -404,7 +401,13 @@ Use [key integrity](dbt/analyses/profiling/key_integrity.sql) to separate missin
 
 ### Prerequisites
 
-Use Git and uv for the local Python environment. The offline check needs no cloud access. A full ingestion run requires source credentials and a writable S3 destination. Building the mart from existing bronze data only requires read access to that bucket. Terraform and Docker Compose are optional for readers using existing infrastructure.
+Use Git and uv for local development. Choose a run path based on the data you have.
+
+| Goal | Requirements | Start here |
+| --- | --- | --- |
+| Verify the Python setup | Python 3.14 and uv | [Offline check](#check-the-pipeline-without-credentials) |
+| Query existing bronze files | AWS read access to the bronze bucket | [DuckDB profile](#configure-duckdb), then [local dbt build](#build-locally-with-dbt) |
+| Run ingestion and reporting | Docker with Compose, source credentials and S3 read/write access | [Source configuration](#connect-the-sources), [DuckDB profile](#configure-duckdb) and [Airflow startup](#start-airflow-with-docker-compose) |
 
 ```bash
 git clone https://github.com/TemitopeAsama/cdebites-data-pipeline.git
@@ -417,7 +420,7 @@ uv sync --locked
 This example creates a single order in memory, adds audit metadata and prints its destination key. It makes no cloud requests and writes no data.
 
 ```bash
-PYTHONPATH=ingestion .venv/bin/python - <<'PY'
+.venv/bin/python - <<'PY'
 from datetime import date
 import pandas as pd
 from ingestion.common.audit import add_audit_columns
@@ -441,7 +444,7 @@ bronze/supabase/orders/year=2026/month=10/day=01/part-000.parquet
 
 [Terraform bootstrap](terraform/bootstrap/) creates the versioned S3 bucket that stores Terraform state. The [infrastructure configuration](terraform/infra/) uses that backend and provisions the raw bucket in `eu-central-1` with versioning, server-side encryption and public access blocked.
 
-For a separate deployment, choose globally unique bucket names, match the backend bucket to the bootstrap resource and review the IAM policy against the Python writer’s destination prefix. The current configuration includes Airbyte-specific IAM resources. Review the plan before applying changes, especially because the raw bucket allows destructive removal of its contents through Terraform.
+The backend bucket must match the bucket created by bootstrap. The raw bucket has `force_destroy` enabled, so destroying it can also remove stored objects and versions.
 
 ### Authentication and access
 
@@ -453,7 +456,7 @@ For a separate deployment, choose globally unique bucket names, match the backen
 | Destination AWS profile | Write bronze objects to the destination bucket. |
 | DuckDB reader | List and read the bronze prefixes referenced by dbt. |
 
-Keep the service account key outside the checkout. The local `.env` and `dbt/profiles.yml` are ignored by Git. A container needs access to the configured paths and credentials inside the worker.
+Keep the service account key outside the checkout. The local `.env` and `dbt/profiles.yml` are ignored by Git. Compose mounts the host AWS directory and Google key read-only. Use an absolute host path for the Google key. Inside Airflow the key is available at `/opt/airflow/secrets/google.json`.
 
 ### Connect the sources
 
@@ -470,31 +473,17 @@ cp -n .env.example .env
 | S3 locations | `S3_SOURCE_BUCKET`, `S3_SOURCE_PREFIX`, `S3_RAW_BUCKET` |
 | Google service account | `GOOGLE_SERVICE_ACCOUNT_KEY_PATH` |
 | Spreadsheet IDs | `GSHEET_SUPPORT_REFUNDS_DISPUTES_ID`, `GSHEET_RESTAURANT_COMMISSION_CONTRACTS_ID`, `GSHEET_MARKETING_CAMPAIGN_PROMOS_ID`, `GSHEET_COURIER_SHIFTS_INCENTIVES_ID` |
+| Airflow API | `AIRFLOW_JWT_SECRET` shared by all Airflow services |
 
-Add `SOURCE_AWS_PROFILE` and `S3_SOURCE_PREFIX` manually if they are missing from the template. Set the prefix to the path immediately above `app_events/` and `driver_gps_pings/`. Configure both named AWS profiles locally. Share each spreadsheet with the service account as a viewer and keep its JSON key outside the repository.
+Set `S3_SOURCE_PREFIX` to the path above `app_events/` and `driver_gps_pings/`. Configure the named AWS profiles under `~/.aws/`. Share each spreadsheet with the Google service account as a viewer.
 
-### Inspect the local Airflow configuration
-
-Run these commands from the repository root with Docker Compose installed. They validate the configuration and list the services without starting containers.
-
-```bash
-docker compose -f airflow/docker-compose.yaml config --quiet
-docker compose -f airflow/docker-compose.yaml config --services
-```
-
-The [Compose file](airflow/docker-compose.yaml) builds the [Airflow image](airflow/Dockerfile) and exposes the UI on [port 8080](http://localhost:8080). The current image installs the Airbyte provider. To run the Python DAG in Compose, make the ingestion package, its dependencies and the source credentials available to the worker.
-
-### Run ingestion
-
-If the bronze files already exist, continue to the dbt build. Otherwise, in an Airflow environment with the project root on the Python import path and the dependencies installed, run `telemetry_backfill` first, then trigger `pipeline_orchestrator` from the UI. The worker needs the dbt project, CLI and profile for the transformation step.
-
-For a manual run without Airflow, review the dates in [the Python runner](ingestion/run_ingestion.py) first. This command reads the configured sources and writes to S3.
+Compose requires `AIRFLOW_JWT_SECRET` in the root `.env`. To generate it once when the variable is absent, run the following from the repository root.
 
 ```bash
-PYTHONPATH=. uv run python ingestion/run_ingestion.py
+grep -q '^AIRFLOW_JWT_SECRET=' .env || printf '\nAIRFLOW_JWT_SECRET=%s\n' "$(openssl rand -hex 32)" >> .env
 ```
 
-### Build all models and reports
+### Configure DuckDB
 
 The [dbt project](dbt/dbt_project.yml) uses DuckDB. Create a local `dbt/profiles.yml` if you do not already have one. Replace the example AWS profile with a named profile that can read the bronze bucket.
 
@@ -515,7 +504,41 @@ cdebites:
           region: eu-central-1
 ```
 
-The [source definitions](dbt/models/staging/) read `s3://cdebites-raw/bronze/`. If you change the destination bucket, update the three source YAML files too. The Python variable `S3_RAW_BUCKET` only controls writes.
+The [source definitions](dbt/models/staging/) read `s3://cdebites-raw/bronze/`. The bucket in each source YAML file must match the destination configured in `S3_RAW_BUCKET`. Keep credentials in the AWS profile. The Docker build copies the dbt directory, including any local `profiles.yml`, into the image.
+
+### Start Airflow with Docker Compose
+
+Run the following from the repository root. Compose expects a prebuilt image named `cdebites-pipeline:0.1.0`. The one-off initialization service migrates the Airflow metadata database.
+
+```bash
+docker build -t cdebites-pipeline:0.1.0 .
+docker compose --env-file .env -f airflow/docker-compose.yaml config --quiet
+docker compose --env-file .env -f airflow/docker-compose.yaml up -d --wait postgres
+docker compose --env-file .env -f airflow/docker-compose.yaml run --rm airflow-init
+docker compose --env-file .env -f airflow/docker-compose.yaml up -d \
+  airflow-apiserver airflow-scheduler airflow-dag-processor airflow-triggerer
+docker compose --env-file .env -f airflow/docker-compose.yaml ps
+```
+
+Open the [Airflow UI](http://127.0.0.1:8080). New DAGs start paused.
+
+1. If the October 2026 telemetry partitions are missing, unpause and trigger `telemetry_backfill`. Wait for both dataset groups to finish.
+2. Unpause `bronze_ingestion` and `dbt_transformation` so they can accept runs from the orchestrator.
+3. Unpause `pipeline_orchestrator` for the daily 02:00 UTC schedule. To run immediately, trigger it from the UI if no run is active.
+
+Task logs are under `airflow/logs/`. To stop the stack while retaining the PostgreSQL volume, run `docker compose --env-file .env -f airflow/docker-compose.yaml down`.
+
+### Run ingestion without Airflow
+
+The [Python runner](ingestion/run_ingestion.py) reads the six tables, four spreadsheets and both October telemetry datasets. It writes to the configured S3 destination. Skip this step when using existing bronze files.
+
+```bash
+PYTHONPATH=. uv run python ingestion/run_ingestion.py
+```
+
+### Build locally with dbt
+
+The orchestrator already runs `dbt build`. For an independent local build, wait until Airflow has finished writing to the shared DuckDB file.
 
 From the repository root, run these commands after ingestion. The full build follows dependencies and runs tests across all layers.
 
@@ -544,7 +567,7 @@ To rerun just the checks on existing views, use the following command from `dbt/
 uv run dbt test --profiles-dir .
 ```
 
-The local development target uses a DuckDB file. CI and production targets are not configured. To enable the [SQL format check](.githooks/pre-commit) in a fresh clone with no existing hook configuration, run `git config --local core.hooksPath .githooks` from the repository root.
+To enable the [SQL format check](.githooks/pre-commit) in a fresh clone with no existing hook configuration, run `git config --local core.hooksPath .githooks` from the repository root.
 
 ## Key findings
 
@@ -563,33 +586,19 @@ These observations come from the saved bronze source profiles dated December 25,
 - Contribution estimates assume the platform funds discounts. Pending refunds, peak bonuses and other operating expenses are excluded.
 - A valid campaign period and minimum subtotal do not establish geographic eligibility. The current model exposes the target city without enforcing it.
 - Preparation-to-pickup time includes any wait for pickup. Without a food-ready timestamp, that interval cannot isolate kitchen delays.
-- The dbt source paths span all bronze dates. Repeated full snapshots can duplicate business keys. Choose a reporting snapshot or define a latest-record rule before combining multiple runs.
+- Orders and support tickets use the latest logical date independently. Other full extracts can contain repeated business keys across dates, and a late source can leave related datasets on different snapshots.
 
 ## FinOps and operating costs
 
 DuckDB uses local compute. The main AWS cost drivers are S3 storage, requests and data transferred to the machine running DuckDB. A view can scan remote files again on each query. Versioning also retains earlier objects after a retry.
 
-For a backfill, record the partitions read, bytes downloaded and object versions retained. Compare those measurements with the AWS bill before changing retention or materializing frequently queried views. No measured spend is reported here.
+Backfill costs depend on the number and size of partitions read. Retained S3 versions also contribute to storage costs when a batch is rerun.
 
 ## Engineering lessons
 
 - **Choose the unit of analysis first.** A ticket, payment attempt and order answer different questions. Keep all three available and aggregate before joining.
 - **Keep both business time and ingestion time.** A late GPS file belongs to its original partition. Its arrival time still matters when investigating gaps.
 - **Keep missing costs visible.** A zero delivery cost would overstate contribution for an uncovered order. Returning null lets the report show how many estimates are missing.
-
-## Recommendations
-
-### For operations, finance and marketing
-
-1. Review uncovered deliveries alongside unallocated shift costs before comparing courier efficiency.
-2. Track pending refund amounts separately and reconcile unmatched tickets before closing a reporting period.
-3. Compare applied and expected discounts, then validate campaign geography against an agreed customer or delivery location.
-
-### For the data platform
-
-1. Parameterize the telemetry date range and add a snapshot selection rule for full extracts.
-2. Add a check for exactly one active commission contract per order and reconcile payment, refund and shift totals across reports.
-3. Add source freshness checks and alert the operator when the scheduled pipeline fails.
 
 ## Author
 
