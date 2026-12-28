@@ -2,7 +2,7 @@
 
 How much does a food delivery order contribute after discounts, refunds and courier costs? CDEBites connects orders in Supabase, mobile telemetry in Amazon S3 and operational records in Google Sheets so analysts can follow a transaction from checkout to delivery and settlement.
 
-**12 source datasets · 12 staging views · 46 dbt models · 6 dimensions · 7 facts · 10 department reports · 204 tests defined**
+**12 source datasets · 46 dbt models · 6 dimensions · 7 facts · 10 department reports · 204 tests defined**
 
 [Business questions](#business-questions) · [Architecture](#architecture) · [Core schema](#core-schema) · [Reports](#department-reports) · [Run locally](#run-locally) · [Key findings](#key-findings) · [Recommendations](#recommendations)
 
@@ -23,24 +23,46 @@ Even a correct join can give the wrong answer. An order with three items and two
 
 ## Architecture
 
+![Supabase, Google Sheets and S3 feed bronze Parquet, dbt views and ten reports.](docs/diagrams/architecture.png)
+
+<details>
+<summary>View in Mermaid</summary>
+
 ```mermaid
+---
+config:
+  theme: redux-dark-color
+---
 flowchart TB
-    DB[Supabase] --> PY[Python extractors]
-    S3[S3 telemetry] --> PY
-    GS[Google Sheets] --> PY
-    AF[Airflow manual run] -. triggers .-> PY
-    PY --> B[(S3 bronze Parquet)]
-    B --> ST[12 staging views]
-    ST --> INT[11 intermediate models]
-    ST --> CORE[6 dimensions and 7 facts]
+    SUP["Supabase"] --> LOAD["Bronze ingestion"]
+    GS["Google Sheets"] --> LOAD
+    S3["S3 telemetry"] --> BACK["Telemetry backfill"]
+    LOAD --> LAKE[("Bronze Parquet")]
+    BACK --> LAKE
+    LAKE --> ST["12 staging"]
+    ST --> INT["11 intermediate"]
+    ST --> CORE["13 core views"]
     INT --> CORE
-    CORE --> FIN[Finance · 3 reports]
-    CORE --> MKT[Marketing · 3 reports]
-    CORE --> OPS[Operations · 4 reports]
-    INT -->|Courier tracking by order| OPS
+    CORE --> FIN["Finance · 3"]
+    CORE --> MKT["Marketing · 3"]
+    CORE --> OPS["Operations · 4"]
+    INT -->|Tracking by order| OPS
+
+    classDef violet stroke:#ef78ff,stroke-width:2px,fill:#111113,color:#fafafa
+    classDef teal stroke:#20dfc8,stroke-width:2px,fill:#111113,color:#fafafa
+    classDef orange stroke:#ff953b,stroke-width:2px,fill:#111113,color:#fafafa
+    classDef cyan stroke:#12d7f5,stroke-width:2px,fill:#111113,color:#fafafa
+    classDef green stroke:#35df80,stroke-width:2px,fill:#111113,color:#fafafa
+    class SUP,GS,S3 violet
+    class LOAD,BACK teal
+    class LAKE orange
+    class ST,INT,CORE cyan
+    class FIN,MKT,OPS green
 ```
 
-Python extracts batches into dated Parquet files. DuckDB reads those files directly from S3, and dbt defines the joins, calculations and tests. The [Airflow DAG](airflow/dags/bronze_ingestion.py) handles ingestion. Run dbt separately to build the reporting views. The operations mart combines individual GPS pings from the core layer with order-level tracking summaries from the intermediate layer.
+</details>
+
+Python extracts batches into dated Parquet files. DuckDB reads those files directly from S3, and dbt defines the joins, calculations and tests. The Airflow orchestrator waits for the database and spreadsheet loads before triggering dbt. Run the telemetry backfill separately before the first build. The operations mart combines individual GPS pings from the core layer with order-level tracking summaries from the intermediate layer.
 
 ### Technology stack
 
@@ -61,7 +83,7 @@ Python extracts batches into dated Parquet files. DuckDB reads those files direc
 | Object storage and lineage | Implemented | [Parquet writer](ingestion/common/storage.py) and [six audit fields](ingestion/common/audit.py) |
 | Repeatable batch writes | Implemented | [One destination key per object and logical date](ingestion/extraction/ingest.py) |
 | Incremental extraction | Partial | [Daily telemetry partitions](ingestion/extraction/s3_extractor.py) alongside full database and sheet snapshots |
-| Orchestration and retries | Partial | [Manual ingestion DAG](airflow/dags/bronze_ingestion.py) with task retries. Scheduling, dbt execution and alerts remain separate work. |
+| Orchestration and retries | Partial | The daily orchestrator waits for ingestion before running dbt. Failure alerts remain planned. |
 | Dimensional modeling | Implemented | [Core facts and dimensions](dbt/models/marts/core/) |
 | Data quality | Implemented | [Checks across all six model directories](#data-quality-and-validation) |
 | Infrastructure as code | Implemented | [State bootstrap](terraform/bootstrap/) and [AWS resources](terraform/infra/) |
@@ -72,7 +94,7 @@ Python extracts batches into dated Parquet files. DuckDB reads those files direc
 
 ```text
 cdebites-data-pipeline/
-├── airflow/dags/bronze_ingestion.py   Manual ingestion and backfills
+├── airflow/dags/                      Orchestration, ingestion, backfill and dbt
 ├── ingestion/
 │   ├── extraction/                    Source readers and shared ingestion step
 │   └── common/                        AWS sessions, database settings, audit and storage
@@ -134,64 +156,53 @@ The seven facts preserve different levels of detail. Start with orders for contr
 
 ## Airflow DAG
 
-The manual `bronze_ingestion` DAG defines **72 tasks** across three groups. It allows one active DAG run and one active task at a time. Each task can retry twice with a two-minute delay.
+Trigger `telemetry_backfill` for the historical partitions. At 02:00 UTC each day, [`pipeline_orchestrator`](airflow/dags/orchestrator.py) runs `bronze_ingestion` and waits for it to finish before starting `dbt_transformation`. Both ingestion DAGs run one task at a time and allow two retries with a two-minute delay.
 
 | Task group | Tasks | Logical date |
 | --- | ---: | --- |
 | `supabase` | 6 | Run date, one full table per task |
 | `google_sheets` | 4 | Run date, one spreadsheet per task |
-| `s3_telemetry` | 62 | Two datasets × 31 daily partitions from October 1–31, 2026 |
+| `app_events` and `driver_gps_pings` | 62 | Two datasets × 31 daily partitions from October 1–31, 2026 |
 
-Review the [backfill dates](airflow/dags/bronze_ingestion.py) before triggering the DAG. If one day fails, use the task ID to locate the dataset and date, verify the source files, then clear that task to retry it. Check the returned object key and row count before building the views.
+Review the [backfill dates](airflow/dags/telemetry_backfill.py) before triggering the DAG. If one day fails, use the task ID to locate the dataset and date, verify the source files, then clear that task to retry it. Check the returned object key and row count before building the views.
 
 ## Core schema
 
-The diagram shows the main joins and logical keys in the [core mart](dbt/models/marts/core/). DuckDB views do not enforce these keys. For readability, the diagram omits repeated date and time joins on detail facts. The table below explains which timestamp each fact uses.
+These diagrams show the main joins and logical keys in the [core mart](dbt/models/marts/core/). DuckDB views do not enforce these keys. Tables repeat across views to show how the same keys connect them. Each view shows selected columns. The table below explains which timestamp each fact uses.
+
+### Orders and transactions
+
+![Order keys link customers, restaurants and promotions to items, payments and refunds.](docs/diagrams/orders.png)
+
+<details>
+<summary>View in Mermaid</summary>
 
 ```mermaid
+---
+config:
+  theme: redux-dark-color
+---
 erDiagram
-    dim_users ||--o{ fct_orders : places
-    dim_restaurants ||--o{ fct_orders : receives
-    dim_couriers |o--o{ fct_orders : delivers
-    dim_promotions |o--o{ fct_orders : matches
-    dim_date ||--o{ fct_orders : "placement date"
-    dim_time ||--o{ fct_orders : "placement minute"
-    fct_orders ||--o{ fct_order_items : contains
-    fct_orders ||--o{ fct_payments : "payment attempts"
-    fct_orders |o--o{ fct_refunds : "support tickets"
-    dim_users ||--o{ fct_app_sessions : starts
-    fct_orders ||--o{ fct_app_sessions : "linked sessions"
-    fct_orders ||--o{ fct_driver_gps_pings : "tracked by"
-    dim_couriers ||--o{ fct_driver_gps_pings : sends
-    dim_couriers ||--o{ fct_courier_shifts : works
-    dim_date ||--o{ fct_courier_shifts : "start date"
-    dim_time ||--o{ fct_courier_shifts : "start minute"
-
-    dim_users {
+    direction TB
+    DIM_USERS ||--o{ FCT_ORDERS : places
+    DIM_RESTAURANTS ||--o{ FCT_ORDERS : receives
+    DIM_PROMOTIONS |o--o{ FCT_ORDERS : matches
+    FCT_ORDERS ||--o{ FCT_ORDER_ITEMS : contains
+    FCT_ORDERS ||--o{ FCT_PAYMENTS : "payment attempts"
+    FCT_ORDERS |o--o{ FCT_REFUNDS : "support tickets"
+    DIM_USERS {
         varchar user_id PK
         date signup_date
     }
-    dim_restaurants {
+    DIM_RESTAURANTS {
         varchar restaurant_id PK
         varchar restaurant_name
     }
-    dim_couriers {
-        varchar courier_id PK
-        varchar vehicle_type
-    }
-    dim_promotions {
+    DIM_PROMOTIONS {
         varchar campaign_promo_id PK
         varchar promo_code
     }
-    dim_date {
-        integer date_key PK
-        date date_day
-    }
-    dim_time {
-        bigint time_key PK
-        time time_of_day
-    }
-    fct_orders {
+    FCT_ORDERS {
         varchar order_id PK
         varchar user_id FK
         varchar restaurant_id FK
@@ -200,43 +211,117 @@ erDiagram
         integer date_key FK
         bigint time_key FK
     }
-    fct_order_items {
+    FCT_ORDER_ITEMS {
         varchar order_item_id PK
         varchar order_id FK
     }
-    fct_payments {
+    FCT_PAYMENTS {
         varchar payment_id PK
         varchar order_id FK
     }
-    fct_refunds {
+    FCT_REFUNDS {
         varchar ticket_id PK
         varchar order_id FK
         boolean has_matching_order
     }
-    fct_app_sessions {
+```
+
+</details>
+
+### Sessions and GPS pings
+
+![App sessions and courier GPS pings connect to orders.](docs/diagrams/telemetry.png)
+
+<details>
+<summary>View in Mermaid</summary>
+
+```mermaid
+---
+config:
+  theme: redux-dark-color
+---
+erDiagram
+    direction TB
+    DIM_USERS ||--o{ FCT_APP_SESSIONS : starts
+    FCT_ORDERS ||--o{ FCT_APP_SESSIONS : "linked sessions"
+    FCT_ORDERS ||--o{ FCT_DRIVER_GPS_PINGS : "tracked by"
+    DIM_COURIERS ||--o{ FCT_DRIVER_GPS_PINGS : sends
+    DIM_USERS {
+        varchar user_id PK
+        date signup_date
+    }
+    DIM_COURIERS {
+        varchar courier_id PK
+        varchar vehicle_type
+    }
+    FCT_ORDERS {
+        varchar order_id PK
+        varchar user_id FK
+        varchar courier_id FK
+    }
+    FCT_APP_SESSIONS {
         varchar session_id PK
         varchar user_id FK
         varchar order_id FK
-        varchar restaurant_id FK
-        integer date_key FK
-        bigint time_key FK
         boolean is_correctly_sequenced
     }
-    fct_driver_gps_pings {
+    FCT_DRIVER_GPS_PINGS {
         varchar ping_id PK
         varchar order_id FK
         varchar courier_id FK
-        integer date_key FK
-        bigint time_key FK
         boolean has_delivery_status_mismatch
     }
-    fct_courier_shifts {
+```
+
+</details>
+
+### Couriers, shifts and time keys
+
+![Orders and courier shifts share courier, calendar and minute dimensions.](docs/diagrams/shifts.png)
+
+<details>
+<summary>View in Mermaid</summary>
+
+```mermaid
+---
+config:
+  theme: redux-dark-color
+---
+erDiagram
+    direction TB
+    DIM_COURIERS |o--o{ FCT_ORDERS : delivers
+    DIM_DATE ||--o{ FCT_ORDERS : "placement date"
+    DIM_TIME ||--o{ FCT_ORDERS : "placement minute"
+    DIM_COURIERS ||--o{ FCT_COURIER_SHIFTS : works
+    DIM_DATE ||--o{ FCT_COURIER_SHIFTS : "start date"
+    DIM_TIME ||--o{ FCT_COURIER_SHIFTS : "start minute"
+    DIM_DATE {
+        integer date_key PK
+        date date_day
+    }
+    DIM_COURIERS {
+        varchar courier_id PK
+        varchar vehicle_type
+    }
+    DIM_TIME {
+        bigint time_key PK
+        time time_of_day
+    }
+    FCT_ORDERS {
+        varchar order_id PK
+        varchar courier_id FK
+        integer date_key FK
+        bigint time_key FK
+    }
+    FCT_COURIER_SHIFTS {
         varchar shift_id PK
         varchar courier_id FK
         integer date_key FK
         bigint time_key FK
     }
 ```
+
+</details>
 
 ### Choosing a fact table
 
@@ -401,7 +486,7 @@ The [Compose file](airflow/docker-compose.yaml) builds the [Airflow image](airfl
 
 ### Run ingestion
 
-If the bronze files already exist, continue to the dbt build. Otherwise, in an Airflow environment with the project root on the Python import path and the dependencies installed, trigger `bronze_ingestion` from the UI. Verify all three task groups succeeded before continuing.
+If the bronze files already exist, continue to the dbt build. Otherwise, in an Airflow environment with the project root on the Python import path and the dependencies installed, run `telemetry_backfill` first, then trigger `pipeline_orchestrator` from the UI. The worker needs the dbt project, CLI and profile for the transformation step.
 
 For a manual run without Airflow, review the dates in [the Python runner](ingestion/run_ingestion.py) first. This command reads the configured sources and writes to S3.
 
@@ -504,7 +589,7 @@ For a backfill, record the partitions read, bytes downloaded and object versions
 
 1. Parameterize the telemetry date range and add a snapshot selection rule for full extracts.
 2. Add a check for exactly one active commission contract per order and reconcile payment, refund and shift totals across reports.
-3. Schedule the dbt build after successful ingestion, add freshness checks and surface failed runs to the operator.
+3. Add source freshness checks and alert the operator when the scheduled pipeline fails.
 
 ## Author
 
