@@ -1,0 +1,42 @@
+version: 2
+models:
+- name: mart_daily_order_performance
+  columns:
+  - name: date_key
+    data_tests:
+    - unique
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_date')
+          field: date_key
+- name: mart_restaurant_performance
+  columns:
+  - name: restaurant_id
+    data_tests:
+    - unique
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_restaurants')
+          field: restaurant_id
+- name: mart_courier_performance
+  columns:
+  - name: courier_id
+    data_tests:
+    - unique
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_couriers')
+          field: courier_id
+- name: mart_courier_telemetry_performance
+  columns:
+  - name: courier_id
+    data_tests:
+    - unique
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_couriers')
+          field: courier_id
