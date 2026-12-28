@@ -12,5 +12,4 @@ select
     source_object,
     logical_date,
     attempt_number
-
-from {{ source('google_sheets', 'support_refunds_disputes') }}
+from ({{ latest_snapshot('google_sheets', 'support_refunds_disputes') }}) as source_data
