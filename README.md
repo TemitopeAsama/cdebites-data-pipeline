@@ -4,7 +4,7 @@ How much does a food delivery order contribute after discounts, refunds and cour
 
 **12 source datasets · 46 dbt models · 6 dimensions · 7 facts · 10 department reports · 204 tests defined**
 
-[Business questions](#business-questions) · [Architecture](#architecture) · [Core schema](#core-schema) · [Reports](#department-reports) · [Run locally](#run-locally) · [Key findings](#key-findings)
+[Business questions](#business-questions) · [Architecture](#architecture) · [Core schema](#core-schema) · [Reports](#department-reports) · [Run locally](#run-locally) · [CI/CD](#continuous-integration-and-delivery) · [Key findings](#key-findings)
 
 ## The business problem
 
@@ -504,7 +504,7 @@ cdebites:
           region: eu-central-1
 ```
 
-The [source definitions](dbt/models/staging/) read `s3://cdebites-raw/bronze/`. The bucket in each source YAML file must match the destination configured in `S3_RAW_BUCKET`. Keep credentials in the AWS profile. The Docker build copies the dbt directory, including any local `profiles.yml`, into the image.
+The [source definitions](dbt/models/staging/) read `s3://cdebites-raw/bronze/`. The bucket in each source YAML file must match the destination configured in `S3_RAW_BUCKET`. Keep credentials in the AWS profile. The image excludes the local profile. Compose makes it available through the `dbt/` mount.
 
 ### Start Airflow with Docker Compose
 
@@ -568,6 +568,41 @@ uv run dbt test --profiles-dir .
 ```
 
 To enable the [SQL format check](.githooks/pre-commit) in a fresh clone with no existing hook configuration, run `git config --local core.hooksPath .githooks` from the repository root.
+
+## Continuous integration and delivery
+
+[GitHub Actions](.github/workflows/ci-cd.yml) checks pull requests into `main`, pushes to `main` and manual runs. The workflow uses synthetic data and requires no access to production sources.
+
+| Gate | What it verifies |
+| --- | --- |
+| Python, DAGs and dbt | Locked dependencies, Ruff, SQL formatting, ingestion behavior, DAG dependencies, a full DuckDB build and Compose configuration |
+| Terraform | Formatting and validation of both modules with the remote backend disabled |
+| Container | Dependency consistency, Airflow and dbt commands, DAG loading and the synthetic build inside the release image with networking disabled |
+
+The [test dataset](tests/bronze.sql) includes a failed payment followed by a successful one, an approved refund, a duplicate GPS ping and a five-step app session. The [integration test](tests/test_dbt.py) creates local Parquet files for all 12 sources, including two snapshots of orders and support tickets. It checks that the order contributes 5 after fees, discounts, the refund and allocated shift cost. This catches calculation errors even when every key is unique.
+
+Run the application checks from the repository root with Python 3.14 and uv.
+
+```bash
+uv sync --locked --group dev
+uv run --locked ruff check --select E,F,I --line-length 100 airflow/dags ingestion src tests
+uvx --from shandy-sqlfmt==0.32.0 sqlfmt --check dbt/analyses dbt/macros dbt/models
+uv run --locked python -m pytest -q
+```
+
+### Docker Hub releases
+
+Configure `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` as GitHub Actions secrets for an account with write access to `cdebites-pipeline`. After all checks pass, pushes and manual runs at the current tip of `main` publish the tested image under both the full Git commit SHA and `latest`. Pull requests never publish.
+
+Use the SHA tag to select a specific release. To run that image with the local Compose configuration, set `DOCKERHUB_USERNAME` and `COMMIT_SHA` in your shell and run the following instead of the local build step.
+
+```bash
+image="$DOCKERHUB_USERNAME/cdebites-pipeline:$COMMIT_SHA"
+docker pull "$image"
+docker tag "$image" cdebites-pipeline:0.1.0
+```
+
+Publishing leaves running services and AWS infrastructure unchanged.
 
 ## Key findings
 
