@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Check the index so partially staged files keep their unstaged edits.
+paths=('dbt/models/*.sql' 'dbt/analyses/*.sql' 'dbt/macros/*.sql' 'dbt/tests/*.sql' 'dbt/snapshots/*.sql')
+if git diff --cached --quiet --diff-filter=ACMR -- "${paths[@]}"; then
+    exit 0
+fi
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+git diff --cached --name-only -z --diff-filter=ACMR -- "${paths[@]}" |
+    git checkout-index --prefix="$tmp/" -z --stdin
+
+if ! uvx --from shandy-sqlfmt==0.32.0 sqlfmt --check "$tmp/dbt"; then
+    echo "Review the errors above. To format a file, run:" >&2
+    echo "  uvx --from shandy-sqlfmt==0.32.0 sqlfmt <file.sql>" >&2
+    echo "Stage the intended changes and retry the commit." >&2
+    exit 1
+fi
