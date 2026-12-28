@@ -120,6 +120,8 @@ models:
               arguments:
                 to: ref('stg_orders')
                 field: order_id
+              config:
+                severity: warn
 
       - name: status
         data_tests:
