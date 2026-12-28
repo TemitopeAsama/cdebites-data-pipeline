@@ -1,3 +1,4 @@
 output "raw_bucket_name" {
-  value = aws_s3_bucket.raw.bucket
+  description = "Destination bucket for bronze Parquet files."
+  value       = aws_s3_bucket.raw.bucket
 }

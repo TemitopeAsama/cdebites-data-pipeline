@@ -1,26 +1,3 @@
-terraform {
-  required_version = ">= 1.5.0"
-
-  required_providers {
-    aws = {
-      source  = "hashicorp/aws"
-      version = "~> 5.0"
-    }
-  }
-
-  backend "s3" {
-    bucket       = "temitopeasama-cdebites-tfstate"
-    key          = "infra/terraform.tfstate"
-    region       = "eu-central-1"
-    encrypt      = true
-    use_lockfile = true
-  }
-}
-
-provider "aws" {
-  region = "eu-central-1"
-}
-
 resource "aws_s3_bucket" "raw" {
   bucket        = "${var.name_prefix}-raw"
   force_destroy = true

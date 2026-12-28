@@ -1,5 +1,5 @@
 variable "name_prefix" {
-  description = "prefix for resource names"
+  description = "Prefix for the bronze S3 bucket name."
   type        = string
   default     = "cdebites"
 }
