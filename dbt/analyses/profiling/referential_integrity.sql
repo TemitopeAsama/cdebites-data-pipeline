@@ -1,5 +1,6 @@
 -- Check each child reference against its parent across all available partitions.
--- Read each pair as child source, table and foreign key followed by parent source, table and key.
+-- Read each pair as child source, table and foreign key followed by parent source,
+-- table and key.
 {% set relationships = [
 
     ('supabase', 'orders', 'user_id',

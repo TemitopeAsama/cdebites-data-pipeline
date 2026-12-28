@@ -1,4 +1,4 @@
--- Compare candidate keys across all bronze files. A repeated ID may come from multiple snapshots.
+-- Compare candidate keys across all bronze files.
 -- Each entry specifies the source, table and key column for one output row.
 {% set datasets = [
     ('supabase', 'couriers', 'courier_id'),
