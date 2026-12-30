@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="840" viewBox="0 0 1440 840" role="img" aria-labelledby="title desc">
+<title id="title">CDEBites data platform architecture</title>
+<desc id="desc">Daily snapshots of Supabase and Google Sheets and a manual telemetry backfill land in Amazon S3 as Parquet. DuckDB reads the files directly. dbt builds and tests staging, intermediate, core and reporting views. Airflow coordinates the daily pipeline.</desc>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5 0 10Z" fill="#438346"/></marker></defs>
+<rect width="1440" height="840" fill="#fff"/>
+<g font-family="Arial, sans-serif" fill="#123650">
+<text x="28" y="63" font-size="40" font-weight="700" fill="#123650" text-anchor="start" letter-spacing="-1">CDEBites data platform</text>
+<text x="1412" y="61" font-size="20" font-weight="400" fill="#326080" text-anchor="end" letter-spacing="0">12 source datasets   /   46 dbt models   /   10 reporting views</text>
+<rect x="28" y="100" width="260" height="540" rx="17" fill="#c9e9fa"/>
+<text x="158.0" y="134" font-size="17" font-weight="700" fill="#165678" text-anchor="middle" letter-spacing="1.7">DATA SOURCES</text>
+<rect x="328" y="100" width="260" height="540" rx="17" fill="#c9e9fa"/>
+<text x="458.0" y="134" font-size="17" font-weight="700" fill="#165678" text-anchor="middle" letter-spacing="1.7">PYTHON INGESTION</text>
+<rect x="628" y="100" width="484" height="195" rx="17" fill="#c9e9fa"/>
+<text x="870.0" y="134" font-size="17" font-weight="700" fill="#165678" text-anchor="middle" letter-spacing="1.7">BRONZE STORAGE</text>
+<rect x="628" y="334" width="484" height="306" rx="17" fill="#c9e9fa"/>
+<text x="870.0" y="368" font-size="17" font-weight="700" fill="#165678" text-anchor="middle" letter-spacing="1.7">TRANSFORMATION</text>
+<rect x="1152" y="100" width="260" height="540" rx="17" fill="#c9e9fa"/>
+<text x="1282.0" y="134" font-size="17" font-weight="700" fill="#165678" text-anchor="middle" letter-spacing="1.7">REPORTING VIEWS</text>
+<rect x="42" y="151" width="232" height="146" rx="12" fill="#f8fcff"/>
+<g transform="translate(158 183) scale(0.9) translate(-24 -24)" fill="none" stroke="#174663" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"><path fill="#37cc91" stroke="none" d="M3 27L27 1 25 20H45L21 47 23 27Z"/><path fill="#199d72" stroke="none" d="M23 27H3L27 1Z"/></g>
+<text x="158" y="229" font-size="22" font-weight="700" fill="#143650" text-anchor="middle" letter-spacing="0">Supabase</text>
+<text x="158" y="256" font-size="18" font-weight="400" fill="#37566b" text-anchor="middle" letter-spacing="0">6 PostgreSQL tables</text>
+<text x="158" y="279" font-size="18" font-weight="400" fill="#37566b" text-anchor="middle" letter-spacing="0">Orders, users, payments</text>
+<rect x="42" y="311" width="232" height="146" rx="12" fill="#f8fcff"/>
+<g transform="translate(158 343) scale(0.9) translate(-24 -24)" fill="none" stroke="#174663" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"><path fill="#16895d" stroke="none" d="M7 2H30L41 13V46H7Z"/><path fill="#92e4b9" stroke="none" d="M30 2V13H41Z"/><path stroke="white" d="M15 21H33V37H15ZM15 29H33M23 21V37"/></g>
+<text x="158" y="389" font-size="22" font-weight="700" fill="#143650" text-anchor="middle" letter-spacing="0">Google Sheets</text>
+<text x="158" y="416" font-size="18" font-weight="400" fill="#37566b" text-anchor="middle" letter-spacing="0">4 spreadsheets</text>
+<text x="158" y="439" font-size="18" font-weight="400" fill="#37566b" text-anchor="middle" letter-spacing="0">Contracts, shifts, promos</text>
+<rect x="42" y="471" width="232" height="146" rx="12" fill="#f8fcff"/>
+<g transform="translate(158 503) scale(0.9) translate(-24 -24)" fill="none" stroke="#174663" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"><path d="M8 19a16 16 0 1 1 32 0Q40 29 24 46Q8 29 8 19Z" fill="#fdb46d"/><circle cx="24" cy="19" r="6" fill="white"/></g>
+<text x="158" y="549" font-size="22" font-weight="700" fill="#143650" text-anchor="middle" letter-spacing="0">S3 telemetry</text>
+<text x="158" y="576" font-size="18" font-weight="400" fill="#37566b" text-anchor="middle" letter-spacing="0">2 Parquet datasets</text>
+<text x="158" y="599" font-size="18" font-weight="400" fill="#37566b" text-anchor="middle" letter-spacing="0">App events, GPS pings</text>
+<rect x="1166" y="151" width="232" height="146" rx="12" fill="#f8fcff"/>
+<g transform="translate(1282 183) scale(0.9) translate(-24 -24)" fill="none" stroke="#174663" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"><circle cx="24" cy="24" r="20" fill="#ade9cf"/><path d="M32 15C13 8 11 23 24 24S35 40 15 33M24 9V39"/></g>
+<text x="1282" y="229" font-size="22" font-weight="700" fill="#143650" text-anchor="middle" letter-spacing="0">Finance</text>
+<text x="1282" y="256" font-size="18" font-weight="400" fill="#37566b" text-anchor="middle" letter-spacing="0">3 views</text>
+<text x="1282" y="279" font-size="18" font-weight="400" fill="#37566b" text-anchor="middle" letter-spacing="0">Revenue and refunds</text>
+<rect x="1166" y="311" width="232" height="146" rx="12" fill="#f8fcff"/>
+<g transform="translate(1282 343) scale(0.9) translate(-24 -24)" fill="none" stroke="#174663" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"><path fill="#ffb188" d="M5 17H18L41 6V37L18 27H5ZM10 28L14 42H23L18 28Z"/><path d="M18 17V27"/></g>
+<text x="1282" y="389" font-size="22" font-weight="700" fill="#143650" text-anchor="middle" letter-spacing="0">Marketing</text>
+<text x="1282" y="416" font-size="18" font-weight="400" fill="#37566b" text-anchor="middle" letter-spacing="0">3 views</text>
+<text x="1282" y="439" font-size="18" font-weight="400" fill="#37566b" text-anchor="middle" letter-spacing="0">Campaigns and sessions</text>
+<rect x="1166" y="471" width="232" height="146" rx="12" fill="#f8fcff"/>
+<g transform="translate(1282 503) scale(0.9) translate(-24 -24)" fill="none" stroke="#174663" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"><path fill="#acd5fe" d="M2 10H29V35H2ZM29 19H38L46 28V35H29Z"/><circle cx="12" cy="36" r="5" fill="white"/><circle cx="37" cy="36" r="5" fill="white"/></g>
+<text x="1282" y="549" font-size="22" font-weight="700" fill="#143650" text-anchor="middle" letter-spacing="0">Operations</text>
+<text x="1282" y="576" font-size="18" font-weight="400" fill="#37566b" text-anchor="middle" letter-spacing="0">4 views</text>
+<text x="1282" y="599" font-size="18" font-weight="400" fill="#37566b" text-anchor="middle" letter-spacing="0">Delivery and tracking</text>
+<rect x="342" y="151" width="232" height="306" rx="12" fill="#f8fcff"/>
+<g transform="translate(458 205) scale(1.18) translate(-24 -24)" fill="none" stroke="#174663" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"><circle cx="24" cy="24" r="20" fill="#d7eeff"/><path d="M24 10V24L34 30M18 3H30"/></g>
+<text x="458" y="272" font-size="22" font-weight="700" fill="#143650" text-anchor="middle" letter-spacing="0">Daily snapshots</text>
+<text x="458" y="299" font-size="18" font-weight="400" fill="#37566b" text-anchor="middle" letter-spacing="0">Full tables and sheets</text>
+<text x="458" y="322" font-size="18" font-weight="400" fill="#37566b" text-anchor="middle" letter-spacing="0">10 extraction tasks</text>
+<rect x="361" y="355" width="194" height="69" rx="12" fill="#e4f3fa"/>
+<text x="458" y="382" font-size="18" font-weight="700" fill="#143650" text-anchor="middle" letter-spacing="0">psycopg + gspread</text>
+<text x="458" y="407" font-size="17" font-weight="400" fill="#143650" text-anchor="middle" letter-spacing="0">02:00 UTC</text>
+<rect x="342" y="471" width="232" height="146" rx="12" fill="#f8fcff"/>
+<g transform="translate(458 503) scale(0.9) translate(-24 -24)" fill="none" stroke="#174663" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"><path d="M7 16a19 19 0 1 1 -1 15M7 5V17H19M24 14V25L32 29"/></g>
+<text x="458" y="549" font-size="22" font-weight="700" fill="#143650" text-anchor="middle" letter-spacing="0">Manual backfill</text>
+<text x="458" y="576" font-size="18" font-weight="400" fill="#37566b" text-anchor="middle" letter-spacing="0">One day at a time</text>
+<text x="458" y="599" font-size="18" font-weight="400" fill="#37566b" text-anchor="middle" letter-spacing="0">62 partitions via boto3</text>
+<path fill="none" stroke="#438346" stroke-width="3" stroke-linejoin="round" d="M274 224H340" marker-end="url(#arrow)"/>
+<path fill="none" stroke="#438346" stroke-width="3" stroke-linejoin="round" d="M274 384H340" marker-end="url(#arrow)"/>
+<path fill="none" stroke="#438346" stroke-width="3" stroke-linejoin="round" d="M274 544H340" marker-end="url(#arrow)"/>
+<path fill="none" stroke="#438346" stroke-width="3" stroke-linejoin="round" d="M574 224H640" marker-end="url(#arrow)"/>
+<path fill="none" stroke="#438346" stroke-width="3" stroke-linejoin="round" d="M574 544H608V257H640" marker-end="url(#arrow)"/>
+<rect x="642" y="151" width="456" height="129" rx="12" fill="#f8fcff"/>
+<g transform="translate(702 215) scale(1.55) translate(-24 -24)" fill="none" stroke="#174663" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"><path fill="#f59558" d="M4 10L9 39Q24 48 39 39L44 10Z"/><ellipse cx="24" cy="10" rx="20" ry="7" fill="#ffcc9c"/><path d="M6 18Q24 46 42 18"/></g>
+<text x="765" y="188" font-size="23" font-weight="700" fill="#153952" text-anchor="start" letter-spacing="0">Amazon S3</text>
+<text x="765" y="213" font-size="18" font-weight="400" fill="#153952" text-anchor="start" letter-spacing="0">Versioned Parquet files</text>
+<text x="765" y="238" font-size="18" font-weight="400" fill="#153952" text-anchor="start" letter-spacing="0">By source, object and date</text>
+<text x="765" y="263" font-size="18" font-weight="400" fill="#153952" text-anchor="start" letter-spacing="0">6 audit fields per row</text>
+<path fill="none" stroke="#438346" stroke-width="3" stroke-linejoin="round" d="M870 280V331" marker-end="url(#arrow)"/>
+<rect x="642" y="383" width="456" height="246" rx="12" fill="#f8fcff"/>
+<g transform="translate(742 413) scale(0.62) translate(-24 -24)" fill="none" stroke="#174663" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"><path stroke="#f46445" stroke-width="8" d="M8 8L40 40M8 40L40 8"/><circle cx="24" cy="24" r="10" stroke="#f46445" fill="white" stroke-width="5"/></g>
+<text x="770" y="420" font-size="22" font-weight="700" fill="#143650" text-anchor="start" letter-spacing="0">dbt</text>
+<text x="828" y="420" font-size="22" font-weight="400" fill="#143650" text-anchor="middle" letter-spacing="0">+</text>
+<g transform="translate(866 413) scale(0.7) translate(-24 -24)" fill="none" stroke="#174663" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"><circle cx="24" cy="24" r="23" stroke="none" fill="#161f27"/><circle cx="20" cy="24" r="12" stroke="none" fill="#ffe000"/><rect x="33" y="20" width="10" height="8" rx="4" fill="#ffe000" stroke="none"/></g>
+<text x="890" y="420" font-size="22" font-weight="700" fill="#143650" text-anchor="start" letter-spacing="0">DuckDB</text>
+<text x="870" y="454" font-size="18" font-weight="400" fill="#143650" text-anchor="middle" letter-spacing="0">Read S3 directly, build views and run tests</text>
+<g transform="translate(724 508) scale(0.92) translate(-24 -24)" fill="none" stroke="#174663" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"><rect x="4" y="6" width="40" height="36" rx="3" fill="#fff"/><path fill="#75c9e9" d="M4 6H44V17H4Z"/><path d="M4 29H44M17 17V42M31 17V42"/></g>
+<text x="724" y="562" font-size="18" font-weight="700" fill="#143650" text-anchor="middle" letter-spacing="0">Staging</text>
+<text x="724" y="588" font-size="18" font-weight="400" fill="#143650" text-anchor="middle" letter-spacing="0">12 views</text>
+<g transform="translate(870 508) scale(0.92) translate(-24 -24)" fill="none" stroke="#174663" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"><circle cx="17" cy="24" r="15" fill="#8cd5ee"/><circle cx="31" cy="24" r="15" fill="#8ee5c6" fill-opacity=".7"/></g>
+<text x="870" y="562" font-size="18" font-weight="700" fill="#143650" text-anchor="middle" letter-spacing="0">Intermediate</text>
+<text x="870" y="588" font-size="18" font-weight="400" fill="#143650" text-anchor="middle" letter-spacing="0">11 views</text>
+<g transform="translate(1016 508) scale(0.92) translate(-24 -24)" fill="none" stroke="#174663" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"><path fill="#99dae9" d="M5 10V38C5 48 43 48 43 38V10Z"/><ellipse cx="24" cy="10" rx="19" ry="7" fill="white"/><path d="M5 19C5 29 43 29 43 19M5 29C5 39 43 39 43 29"/></g>
+<text x="1016" y="562" font-size="18" font-weight="700" fill="#143650" text-anchor="middle" letter-spacing="0">Core</text>
+<text x="1016" y="588" font-size="18" font-weight="400" fill="#143650" text-anchor="middle" letter-spacing="0">13 views</text>
+<path fill="none" stroke="#438346" stroke-width="3" stroke-linejoin="round" d="M763 508H830" marker-end="url(#arrow)"/>
+<path fill="none" stroke="#438346" stroke-width="3" stroke-linejoin="round" d="M909 508H976" marker-end="url(#arrow)"/>
+<path fill="none" stroke="#438346" stroke-width="3" stroke-linejoin="round" d="M1050 508H1132V224H1164" marker-end="url(#arrow)"/>
+<path fill="none" stroke="#438346" stroke-width="3" stroke-linejoin="round" d="M1132 384H1164" marker-end="url(#arrow)"/>
+<path fill="none" stroke="#438346" stroke-width="3" stroke-linejoin="round" d="M1132 508V544H1164" marker-end="url(#arrow)"/>
+<path d="M870 597V612H1145V586H1164" fill="none" stroke="#438346" stroke-width="2.5" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+<rect x="902" y="600" width="184" height="24" rx="12" fill="#f8fcff"/>
+<text x="994" y="617" font-size="16" font-weight="700" fill="#346d39" text-anchor="middle" letter-spacing="0">Tracking by order</text>
+<circle cx="1132" cy="384" r="4" fill="#438346"/>
+<circle cx="1132" cy="508" r="4" fill="#438346"/>
+<rect x="28" y="663" width="1384" height="151" rx="17" fill="#c9e9fa"/>
+<text x="720.0" y="697" font-size="17" font-weight="700" fill="#165678" text-anchor="middle" letter-spacing="1.7">ORCHESTRATION AND INFRASTRUCTURE</text>
+<rect x="42" y="714" width="330" height="85" rx="12" fill="#f8fcff"/>
+<g transform="translate(79 756) scale(0.98) translate(-24 -24)" fill="none" stroke="#174663" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"><path transform="rotate(0 24 24)" fill="#e74448" stroke="none" d="M24 24L19 3Q31 -2 37 8Z"/><path transform="rotate(90 24 24)" fill="#1686db" stroke="none" d="M24 24L19 3Q31 -2 37 8Z"/><path transform="rotate(180 24 24)" fill="#03b8cc" stroke="none" d="M24 24L19 3Q31 -2 37 8Z"/><path transform="rotate(270 24 24)" fill="#14b276" stroke="none" d="M24 24L19 3Q31 -2 37 8Z"/></g>
+<text x="114" y="749" font-size="20" font-weight="700" fill="#143650" text-anchor="start" letter-spacing="0">Apache Airflow</text>
+<text x="114" y="777" font-size="17" font-weight="400" fill="#143650" text-anchor="start" letter-spacing="0">Ingestion, then dbt build</text>
+<rect x="384" y="714" width="330" height="85" rx="12" fill="#f8fcff"/>
+<g transform="translate(421 756) scale(0.98) translate(-24 -24)" fill="none" stroke="#174663" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"><path fill="#168ced" stroke="none" d="M1 24H36Q33 19 37 14L42 20H48L43 25H40Q35 43 17 42Q4 42 1 24Z"/><rect x="6" y="16" width="6" height="6" fill="#168ced" stroke="none"/><rect x="13" y="16" width="6" height="6" fill="#168ced" stroke="none"/><rect x="13" y="9" width="6" height="6" fill="#168ced" stroke="none"/><rect x="20" y="16" width="6" height="6" fill="#168ced" stroke="none"/><rect x="20" y="9" width="6" height="6" fill="#168ced" stroke="none"/><rect x="20" y="2" width="6" height="6" fill="#168ced" stroke="none"/><rect x="27" y="16" width="6" height="6" fill="#168ced" stroke="none"/></g>
+<text x="456" y="749" font-size="20" font-weight="700" fill="#143650" text-anchor="start" letter-spacing="0">Docker Compose</text>
+<text x="456" y="777" font-size="17" font-weight="400" fill="#143650" text-anchor="start" letter-spacing="0">Airflow + PostgreSQL metadata</text>
+<rect x="726" y="714" width="330" height="85" rx="12" fill="#f8fcff"/>
+<g transform="translate(763 756) scale(0.98) translate(-24 -24)" fill="none" stroke="#174663" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"><path fill="#7454dc" stroke="none" d="M2 3L15 10V24L2 17ZM17 11L30 18V32L17 25ZM17 27L30 34V48L17 41ZM32 18L45 11V25L32 32Z"/></g>
+<text x="798" y="749" font-size="20" font-weight="700" fill="#143650" text-anchor="start" letter-spacing="0">Terraform</text>
+<text x="798" y="777" font-size="17" font-weight="400" fill="#143650" text-anchor="start" letter-spacing="0">S3 buckets and state</text>
+<rect x="1068" y="714" width="330" height="85" rx="12" fill="#f8fcff"/>
+<g transform="translate(1105 756) scale(0.98) translate(-24 -24)" fill="none" stroke="#174663" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"><circle cx="24" cy="24" r="20" fill="#2464a0" stroke="none"/><path stroke="white" stroke-width="4" d="M13 24L21 32 35 16"/></g>
+<text x="1140" y="749" font-size="20" font-weight="700" fill="#143650" text-anchor="start" letter-spacing="0">GitHub Actions</text>
+<text x="1140" y="777" font-size="17" font-weight="400" fill="#143650" text-anchor="start" letter-spacing="0">CI checks and Docker Hub</text>
+</g></svg>

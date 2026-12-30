@@ -23,44 +23,9 @@ Even a correct join can give the wrong answer. An order with three items and two
 
 ## Architecture
 
-![Supabase, Google Sheets and S3 feed bronze Parquet, dbt views and ten reports.](docs/diagrams/architecture.png)
-
-<details>
-<summary>View in Mermaid</summary>
-
-```mermaid
----
-config:
-  theme: redux-dark-color
----
-flowchart TB
-    SUP["Supabase"] --> LOAD["Bronze ingestion"]
-    GS["Google Sheets"] --> LOAD
-    S3["S3 telemetry"] --> BACK["Telemetry backfill"]
-    LOAD --> LAKE[("Bronze Parquet")]
-    BACK --> LAKE
-    LAKE --> ST["12 staging"]
-    ST --> INT["11 intermediate"]
-    ST --> CORE["13 core views"]
-    INT --> CORE
-    CORE --> FIN["Finance · 3"]
-    CORE --> MKT["Marketing · 3"]
-    CORE --> OPS["Operations · 4"]
-    INT -->|Tracking by order| OPS
-
-    classDef violet stroke:#ef78ff,stroke-width:2px,fill:#111113,color:#fafafa
-    classDef teal stroke:#20dfc8,stroke-width:2px,fill:#111113,color:#fafafa
-    classDef orange stroke:#ff953b,stroke-width:2px,fill:#111113,color:#fafafa
-    classDef cyan stroke:#12d7f5,stroke-width:2px,fill:#111113,color:#fafafa
-    classDef green stroke:#35df80,stroke-width:2px,fill:#111113,color:#fafafa
-    class SUP,GS,S3 violet
-    class LOAD,BACK teal
-    class LAKE orange
-    class ST,INT,CORE cyan
-    class FIN,MKT,OPS green
-```
-
-</details>
+<a href="docs/diagrams/architecture.png">
+  <img src="docs/diagrams/architecture.png" width="100%" alt="Daily Supabase and Google Sheets snapshots and a manual telemetry backfill feed S3 Parquet files. dbt and DuckDB build ten reporting views.">
+</a>
 
 Python extracts batches into dated Parquet files. DuckDB reads those files directly from S3, and dbt defines the joins, calculations and tests. The Airflow orchestrator waits for the database and spreadsheet loads before triggering dbt. Run the telemetry backfill separately before the first build. The operations mart combines individual GPS pings from the core layer with order-level tracking summaries from the intermediate layer.
 
