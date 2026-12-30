@@ -1,25 +1,26 @@
+
 # CDEBites data platform
 
 How much does a food delivery order contribute after discounts, refunds and courier costs? CDEBites connects orders in Supabase, mobile telemetry in Amazon S3 and operational records in Google Sheets so analysts can follow a transaction from checkout to delivery and settlement.
 
 **12 source datasets · 46 dbt models · 6 dimensions · 7 facts · 10 department reports · 204 tests defined**
 
-[Business questions](#business-questions) · [Architecture](#architecture) · [Core schema](#core-schema) · [Reports](#department-reports) · [Run locally](#run-locally) · [CI/CD](#continuous-integration-and-delivery) · [Key findings](#key-findings)
+[Business questions](#business-questions) · [Architecture](#architecture) · [Project structure](#project-structure) · [Core schema](#core-schema) · [Reports](#department-reports) · [Run locally](#run-locally) · [CI/CD](#continuous-integration-and-delivery) · [Key findings](#key-findings)
 
 ## The business problem
 
 An order can be paid on a second attempt, delivered during a courier’s evening shift and refunded days later. The restaurant’s commission depends on the contract in force when the customer ordered. Each team sees a different part of that history.
 
-Even a correct join can give the wrong answer. An order with three items and two payment attempts produces six rows if both detail tables are joined directly to the order. Summing the order total then counts it six times. CDEBites aggregates each detail source independently and keeps the original records available for investigation.
+An order with three items and two payment attempts produces six rows in a direct join. CDEBites aggregates items and payments separately by order ID before joining them to the order. The line and payment facts retain the individual records.
 
 ## Business questions
 
-| Question | Where to start | How to interpret the result |
+| Question | Model or analysis | Measures |
 | --- | --- | --- |
-| Which delivered orders cover their costs? | [Order profitability](dbt/models/intermediate/int_orders_profitability.sql) | Compare estimated contribution and the proportion of orders with a matched shift. |
-| Where does delivery time accumulate? | [Order milestones](dbt/models/marts/core/fct_orders.sql) | Compare placement to delivery, preparation to pickup, and pickup to delivery. Time before pickup can include courier waiting. |
-| Do promoted orders qualify? | [Campaign matching](dbt/models/intermediate/int_orders_promotions.sql) | Compare the recorded discount with the expected amount, campaign dates and minimum subtotal. |
-| Which records need investigation? | [Profiling analyses](dbt/analyses/profiling/) | Trace repeated GPS IDs, unmatched refunds, invalid casts and unexpected order totals back to bronze data. |
+| Which delivered orders cover their costs? | [Order profitability](dbt/models/intermediate/int_orders_profitability.sql) | Estimated contribution and courier shift coverage |
+| Where does delivery time accumulate? | [Order milestones](dbt/models/marts/core/fct_orders.sql) | Placement to delivery, preparation to pickup and pickup to delivery |
+| Which promoted orders qualify? | [Campaign matching](dbt/models/intermediate/int_orders_promotions.sql) | Recorded and expected discounts, campaign dates and minimum subtotal |
+| Which records differ from the expected format or relationships? | [Source profiles](dbt/analyses/profiling/) | Repeated GPS IDs, unmatched refunds, invalid casts and inconsistent order totals |
 
 ## Architecture
 
@@ -27,7 +28,7 @@ Even a correct join can give the wrong answer. An order with three items and two
   <img src="docs/diagrams/architecture.png" width="100%" alt="Daily Supabase and Google Sheets snapshots and a manual telemetry backfill feed S3 Parquet files. dbt and DuckDB build ten reporting views.">
 </a>
 
-Python extracts batches into dated Parquet files. DuckDB reads those files directly from S3, and dbt defines the joins, calculations and tests. The Airflow orchestrator waits for the database and spreadsheet loads before triggering dbt. Run the telemetry backfill separately before the first build. The operations mart combines individual GPS pings from the core layer with order-level tracking summaries from the intermediate layer.
+Python extracts batches into dated Parquet files. DuckDB reads those files directly from S3, and dbt defines the joins, calculations and tests. The Airflow orchestrator waits for the database and spreadsheet loads before triggering dbt. A separate DAG loads historical telemetry. The operations mart combines individual GPS pings from the core layer with order-level tracking summaries from the intermediate layer.
 
 ### Technology stack
 
@@ -51,24 +52,56 @@ PostgreSQL stores run history and task state. DuckDB runs the analytical queries
 
 ```text
 cdebites-data-pipeline/
-├── Dockerfile                         Airflow image with ingestion and dbt
+├── .github/workflows/ci-cd.yml       GitHub Actions checks and Docker Hub releases
+├── .githooks/pre-commit              SQL formatting check
+├── .env.example                      Environment variable template
+├── .dockerignore                     Docker build exclusions
+├── .gitignore                        Git exclusions
+├── .python-version                   Local Python version
+├── Dockerfile                        Pipeline image used by Compose and CI
 ├── airflow/
-│   ├── docker-compose.yaml            Airflow services and PostgreSQL
-│   └── dags/                          Orchestration, ingestion, backfill and dbt
+│   ├── dags/
+│   │   ├── orchestrator.py           Daily ingestion and dbt schedule
+│   │   ├── bronze_ingestion.py       Supabase and Google Sheets snapshots
+│   │   ├── telemetry_backfill.py     Historical app events and GPS pings
+│   │   └── dbt_transformation.py     dbt build and tests
+│   ├── docker-compose.yaml           Airflow services and PostgreSQL
+│   └── Dockerfile                    Airflow image with the Airbyte provider
 ├── ingestion/
-│   ├── extraction/                    Source readers and shared ingestion step
-│   └── common/                        AWS sessions, database settings, audit and storage
+│   ├── common/                       Settings, audit fields and S3 storage
+│   ├── extraction/                   Source readers and Parquet ingestion
+│   └── run_ingestion.py              Standalone ingestion runner
 ├── dbt/
-│   ├── analyses/profiling/            20 diagnostic queries
-│   ├── macros/                        Snapshot selection and data profiling
+│   ├── analyses/profiling/           20 source profiling queries
+│   ├── ci/profiles.yml               DuckDB profile for synthetic data
+│   ├── dbt_project.yml               Model and project configuration
+│   ├── macros/                       Snapshot selection and profiling
 │   └── models/
-│       ├── staging/                   Source definitions and cleaned views
-│       ├── intermediate/              Orders, costs, sessions and GPS summaries
-│       └── marts/                     Core schema and department reports
-├── notebooks/                         Source exploration and Parquet previews
-├── terraform/                         Remote state and S3 infrastructure
-├── docs/                              Design decisions and profiling notes
-└── .githooks/pre-commit               Staged SQL format check
+│       ├── staging/                  12 source views and source definitions
+│       ├── intermediate/             11 order, shift, session and tracking views
+│       └── marts/
+│           ├── core/                 6 dimensions and 7 facts
+│           ├── finance/              3 finance reports
+│           ├── marketing/            3 marketing reports
+│           └── operations/           4 operations reports
+├── terraform/
+│   ├── bootstrap/                    S3 bucket for Terraform state
+│   └── infra/                        Bronze storage and backend configuration
+├── tests/
+│   ├── bronze.sql                    Synthetic source data
+│   ├── test_ingestion.py             Extraction and storage tests
+│   ├── test_dags.py                  Airflow dependency tests
+│   └── test_dbt.py                   DuckDB build and report assertions
+├── docs/
+│   ├── diagrams/                     Architecture and schema images
+│   ├── architecture.md
+│   ├── data-profiling.md
+│   └── decisions.md
+├── notebooks/                        Source and bronze data exploration
+├── src/cdebites_data_pipeline/       Python package
+├── pyproject.toml                    Project metadata and dependencies
+├── uv.lock                           Locked dependency versions
+└── README.md
 ```
 
 ## Pipeline by layer
@@ -87,16 +120,16 @@ The [source profiling notebooks](notebooks/) document the initial exploration of
 
 The [shared ingestion function](ingestion/extraction/ingest.py) converts UUID values to strings, adds six audit fields and writes a Parquet file to the destination bucket. It returns the object key and row count so the caller can log exactly what landed.
 
-| Question | Fields to inspect |
+| Question | Audit fields |
 | --- | --- |
 | Which dataset produced this row? | `source_system` and `source_object` |
 | Which day does this batch cover? | `logical_date` |
 | When did ingestion actually happen? | `ingested_at` in UTC |
 | Which execution wrote it? | `run_id` and `attempt_number` |
 
-For example, if the October 1 GPS partition arrives on October 3, process it with October 1 as its logical date. The object lands under `year=2026/month=10/day=01/` and the ingestion timestamp records the October 3 run.
+An October 1 GPS partition ingested on October 3 retains October 1 as its logical date. The object lands under `year=2026/month=10/day=01/`, and `ingested_at` records the October 3 run.
 
-A retry for the same source, object and date writes to the same key. The current object reflects the latest successful write. With bucket versioning enabled, previous versions remain available. Replaying a live spreadsheet or database query reads its current contents, so use the original snapshot when you need to reproduce a historical result.
+A retry for the same source, object and date writes to the same key. S3 versioning retains earlier batches under that key.
 
 ### 3. Standardize and test the sources
 
@@ -106,7 +139,7 @@ Orders and support tickets each use the [latest snapshot](dbt/macros/latest_snap
 
 ### 4. Reconstruct each order
 
-[Intermediate models](dbt/models/intermediate/) total items, payment attempts and support tickets by order. They match the restaurant contract valid on the placement date and the courier shift active at delivery. Inspect `matching_contract_count` in [order commissions](dbt/models/intermediate/int_orders_commissions.sql) for missing or overlapping contracts. Approved and pending refunds remain separate.
+[Intermediate models](dbt/models/intermediate/) total items, payment attempts and support tickets by order. They match the restaurant contract valid on the placement date and the courier shift active at delivery. The [order commissions model](dbt/models/intermediate/int_orders_commissions.sql) records the number of active contracts in `matching_contract_count`. Approved and pending refunds remain separate.
 
 ### 5. Reconstruct sessions and courier activity
 
@@ -114,11 +147,11 @@ Orders and support tickets each use the [latest snapshot](dbt/macros/latest_snap
 
 ### 6. Publish the reporting views
 
-The seven facts preserve different levels of detail. Start with orders for contribution analysis, then inspect lines, payment attempts, support tickets, shifts, sessions or GPS pings. The [schema](#core-schema) identifies which keys to use.
+The [core schema](#core-schema) contains seven fact tables and six dimensions. Ten reporting views summarize financial performance, marketing activity and operations.
 
 ## Airflow orchestration
 
-Trigger `telemetry_backfill` for the historical partitions. At 02:00 UTC each day, [`pipeline_orchestrator`](airflow/dags/orchestrator.py) runs [`bronze_ingestion`](airflow/dags/bronze_ingestion.py) and waits for it to succeed before starting [`dbt_transformation`](airflow/dags/dbt_transformation.py). Both ingestion DAGs run one task at a time and allow two retries with a two-minute delay.
+The manually triggered [telemetry backfill](airflow/dags/telemetry_backfill.py) loads the historical partitions. At 02:00 UTC each day, [`pipeline_orchestrator`](airflow/dags/orchestrator.py) runs [`bronze_ingestion`](airflow/dags/bronze_ingestion.py) and waits for it to succeed before starting [`dbt_transformation`](airflow/dags/dbt_transformation.py). Both ingestion DAGs run one task at a time and allow two retries with a two-minute delay.
 
 | Task group | Tasks | Logical date |
 | --- | ---: | --- |
@@ -126,11 +159,9 @@ Trigger `telemetry_backfill` for the historical partitions. At 02:00 UTC each da
 | `google_sheets` | 4 | Run date, one spreadsheet per task |
 | `app_events` and `driver_gps_pings` | 62 | Two datasets × 31 daily partitions from October 1–31, 2026 |
 
-Review the [backfill dates](airflow/dags/telemetry_backfill.py) before triggering the DAG. If one day fails, use the task ID to locate the dataset and date, verify the source files, then clear that task to retry it. Check the returned object key and row count before building the views.
-
 ## Core schema
 
-These diagrams show the main joins and logical keys in the [core mart](dbt/models/marts/core/). DuckDB views do not enforce these keys. Tables repeat across views to show how the same keys connect them. Each view shows selected columns. The table below explains which timestamp each fact uses.
+The diagrams show selected columns and logical relationships in the [core mart](dbt/models/marts/core/). Shared dimensions appear in each diagram that references them.
 
 ### Orders and transactions
 
@@ -285,9 +316,9 @@ erDiagram
 
 </details>
 
-### Choosing a fact table
+### Fact table grain and timestamps
 
-| Model | One row per | Date and time refer to | What to check |
+| Model | One row per | Date and time refer to | Measures and attributes |
 | --- | --- | --- | --- |
 | [`fct_orders`](dbt/models/marts/core/fct_orders.sql) | Order | Placement | Delivery time, discounts and estimated contribution |
 | [`fct_order_items`](dbt/models/marts/core/fct_order_items.sql) | Order line | Parent order placement | Recorded line total versus quantity × unit price |
@@ -301,9 +332,9 @@ erDiagram
 
 ### Estimating contribution
 
-For delivered orders, [estimated platform revenue](dbt/models/intermediate/int_orders_profitability.sql) equals restaurant commission plus the delivery fee. Subtract the discount and approved refunds to get contribution before delivery costs. Subtract the allocated courier base cost to get estimated contribution profit.
+For delivered orders, [estimated platform revenue](dbt/models/intermediate/int_orders_profitability.sql) equals restaurant commission plus the delivery fee. Estimated contribution profit equals that revenue less discounts, approved refunds and allocated courier base cost.
 
-[Shift matching](dbt/models/intermediate/int_orders_delivery_costs.sql) uses the courier ID and delivery timestamp, including the shift start and excluding the end. Each matched delivery receives an equal share of the shift’s base cost. The estimate excludes peak bonuses. Orders without shift coverage have null contribution profit, so report coverage alongside totals.
+[Shift matching](dbt/models/intermediate/int_orders_delivery_costs.sql) uses the courier ID and delivery timestamp, including the shift start and excluding the end. Each matched delivery receives an equal share of the shift’s base cost. The estimate excludes peak bonuses. Orders without shift coverage have null contribution profit.
 
 ```sql
 select
@@ -319,11 +350,9 @@ group by d.date_day
 order by d.date_day
 ```
 
-Before reporting, compare `count(*)` with `count(distinct order_id)` in `fct_orders`. Repeated snapshots, overlapping contracts or shifts, and reused campaign codes can multiply rows. Investigate unmatched tickets with `has_matching_order = false` in `fct_refunds`. The staging relationship test warns on those tickets, while a null order ID fails validation.
-
 ## Department reports
 
-Each link opens the SQL defining the report. The middle column tells you which records you can compare directly.
+Each report links to its SQL definition and lists the unit represented by one row.
 
 | Finance | One row per | Measures |
 | --- | --- | --- |
@@ -344,31 +373,23 @@ Each link opens the SQL defining the report. The middle column tells you which r
 | [Courier performance](dbt/models/marts/operations/mart_courier_performance.sql) | Courier | Assigned orders, shift coverage, deliveries per hour and unallocated costs |
 | [Courier telemetry](dbt/models/marts/operations/mart_courier_telemetry_performance.sql) | Courier | Ping latency, accuracy, tracking duration and GPS delivery confirmations |
 
-**Reading the app journey.** Completeness counts sessions with five distinct event types. Duration averages include only sessions whose five timestamps are in sequence. The tests require an order ID, so this report cannot establish how many visitors abandoned the app before ordering.
+**App journey.** Completeness counts sessions with five distinct event types. Duration averages include sessions whose five timestamps are in sequence.
 
-**Reading delivery confirmations.** The GPS confirmation rate divides tracked orders with a delivered ping by tracked orders. A courier can have a high confirmation rate even when some deliveries lack tracking. Compare it with delivery counts in the courier performance report.
+**Delivery confirmations.** The GPS confirmation rate divides tracked orders with a delivered ping by all tracked orders.
 
 ## Data quality and validation
 
-dbt defines **204 data tests** across [staging](dbt/models/staging/_staging.yml) (65), [intermediate](dbt/models/intermediate/_intermediate.yml) (25), [core](dbt/models/marts/core/_core.yml) (81), [finance](dbt/models/marts/finance/_finance.yml) (10), [marketing](dbt/models/marts/marketing/_marketing.yml) (11) and [operations](dbt/models/marts/operations/_operations.yml) (12). Run the checks against your snapshot before publishing results.
+dbt defines **204 data tests** across [staging](dbt/models/staging/_staging.yml) (65), [intermediate](dbt/models/intermediate/_intermediate.yml) (25), [core](dbt/models/marts/core/_core.yml) (81), [finance](dbt/models/marts/finance/_finance.yml) (10), [marketing](dbt/models/marts/marketing/_marketing.yml) (11) and [operations](dbt/models/marts/operations/_operations.yml) (12).
 
-| Check | What a failure means |
-| --- | --- |
-| Unique and non-null IDs | A duplicate snapshot or missing identifier may change the number of rows after a join. |
-| Refund-to-order relationship | A populated order ID without a match raises a warning. A missing order ID fails the non-null test. |
-| Session and GPS order references | A missing or unknown order ID fails the core fact checks. The left joins retain those records for investigation. |
-| Courier tracking | The summary groups by order and courier. Its unique order ID test flags orders tracked by more than one courier. |
-| Delivery cost allocation | Multiple matching shifts can duplicate delivered orders. Compare allocated and unallocated cost by shift. |
-
-Use [key integrity](dbt/analyses/profiling/key_integrity.sql) to separate missing keys from duplicate occurrences. Use [relationship profiling](dbt/analyses/profiling/referential_integrity.sql) to count orphan rows. For GPS retries, [compare the payloads](dbt/analyses/profiling/s3_telemetry/profile_gps_duplicates.sql) before deciding whether the duplicates represent the same reading.
+The profiling queries measure [missing and duplicate keys](dbt/analyses/profiling/key_integrity.sql), [unmatched references](dbt/analyses/profiling/referential_integrity.sql) and [payload differences between repeated GPS pings](dbt/analyses/profiling/s3_telemetry/profile_gps_duplicates.sql).
 
 ## Run locally
 
 ### Prerequisites
 
-Use Git and uv for local development. Choose a run path based on the data you have.
+Local development uses Git, Python 3.14 and uv.
 
-| Goal | Requirements | Start here |
+| Workflow | Requirements | Configuration |
 | --- | --- | --- |
 | Verify the Python setup | Python 3.14 and uv | [Offline check](#check-the-pipeline-without-credentials) |
 | Query existing bronze files | AWS read access to the bronze bucket | [DuckDB profile](#configure-duckdb), then [local dbt build](#build-locally-with-dbt) |
@@ -409,8 +430,6 @@ bronze/supabase/orders/year=2026/month=10/day=01/part-000.parquet
 
 [Terraform bootstrap](terraform/bootstrap/) creates the versioned S3 bucket that stores Terraform state. The [infrastructure configuration](terraform/infra/) uses that backend and provisions the raw bucket in `eu-central-1` with versioning, server-side encryption and public access blocked.
 
-The backend bucket must match the bucket created by bootstrap. The raw bucket has `force_destroy` enabled, so destroying it can also remove stored objects and versions.
-
 ### Authentication and access
 
 | Identity | Access required |
@@ -421,11 +440,11 @@ The backend bucket must match the bucket created by bootstrap. The raw bucket ha
 | Destination AWS profile | Write bronze objects to the destination bucket. |
 | DuckDB reader | List and read the bronze prefixes referenced by dbt. |
 
-Keep the service account key outside the checkout. The local `.env` and `dbt/profiles.yml` are ignored by Git. Compose mounts the host AWS directory and Google key read-only. Use an absolute host path for the Google key. Inside Airflow the key is available at `/opt/airflow/secrets/google.json`.
+Git ignores the local `.env` and `dbt/profiles.yml` files. Compose mounts the AWS directory and Google service account key read-only. The absolute host path in `GOOGLE_SERVICE_ACCOUNT_KEY_PATH` maps to `/opt/airflow/secrets/google.json` inside Airflow.
 
 ### Connect the sources
 
-Keep credentials in a local `.env` file. This command preserves an existing configuration.
+The pipeline reads its connection settings from the root `.env` file.
 
 ```bash
 cp -n .env.example .env
@@ -440,9 +459,9 @@ cp -n .env.example .env
 | Spreadsheet IDs | `GSHEET_SUPPORT_REFUNDS_DISPUTES_ID`, `GSHEET_RESTAURANT_COMMISSION_CONTRACTS_ID`, `GSHEET_MARKETING_CAMPAIGN_PROMOS_ID`, `GSHEET_COURIER_SHIFTS_INCENTIVES_ID` |
 | Airflow API | `AIRFLOW_JWT_SECRET` shared by all Airflow services |
 
-Set `S3_SOURCE_PREFIX` to the path above `app_events/` and `driver_gps_pings/`. Configure the named AWS profiles under `~/.aws/`. Share each spreadsheet with the Google service account as a viewer.
+`S3_SOURCE_PREFIX` is the parent path of `app_events/` and `driver_gps_pings/`. AWS resolves the named profiles from `~/.aws/`. The Google service account has viewer access to each spreadsheet.
 
-Compose requires `AIRFLOW_JWT_SECRET` in the root `.env`. To generate it once when the variable is absent, run the following from the repository root.
+Airflow services share `AIRFLOW_JWT_SECRET`. This command generates a value when the entry is absent from `.env`.
 
 ```bash
 grep -q '^AIRFLOW_JWT_SECRET=' .env || printf '\nAIRFLOW_JWT_SECRET=%s\n' "$(openssl rand -hex 32)" >> .env
@@ -450,7 +469,7 @@ grep -q '^AIRFLOW_JWT_SECRET=' .env || printf '\nAIRFLOW_JWT_SECRET=%s\n' "$(ope
 
 ### Configure DuckDB
 
-The [dbt project](dbt/dbt_project.yml) uses DuckDB. Create a local `dbt/profiles.yml` if you do not already have one. Replace the example AWS profile with a named profile that can read the bronze bucket.
+The [dbt project](dbt/dbt_project.yml) reads its local DuckDB configuration from `dbt/profiles.yml`. In this example, `your-reader-profile` represents the AWS profile with read access to the bronze bucket.
 
 ```yaml
 cdebites:
@@ -469,11 +488,11 @@ cdebites:
           region: eu-central-1
 ```
 
-The [source definitions](dbt/models/staging/) read `s3://cdebites-raw/bronze/`. The bucket in each source YAML file must match the destination configured in `S3_RAW_BUCKET`. Keep credentials in the AWS profile. The image excludes the local profile. Compose makes it available through the `dbt/` mount.
+The [source definitions](dbt/models/staging/) read `s3://cdebites-raw/bronze/`. The ingestion setting `S3_RAW_BUCKET` identifies the destination bucket. Compose mounts the local dbt profile through the `dbt/` directory.
 
 ### Start Airflow with Docker Compose
 
-Run the following from the repository root. Compose expects a prebuilt image named `cdebites-pipeline:0.1.0`. The one-off initialization service migrates the Airflow metadata database.
+The following commands build `cdebites-pipeline:0.1.0` from the repository root, initialize the Airflow metadata database and start the services.
 
 ```bash
 docker build -t cdebites-pipeline:0.1.0 .
@@ -485,17 +504,22 @@ docker compose --env-file .env -f airflow/docker-compose.yaml up -d \
 docker compose --env-file .env -f airflow/docker-compose.yaml ps
 ```
 
-Open the [Airflow UI](http://127.0.0.1:8080). New DAGs start paused.
+The [Airflow UI](http://127.0.0.1:8080) lists four DAGs. New DAGs start paused.
 
-1. If the October 2026 telemetry partitions are missing, unpause and trigger `telemetry_backfill`. Wait for both dataset groups to finish.
-2. Unpause `bronze_ingestion` and `dbt_transformation` so they can accept runs from the orchestrator.
-3. Unpause `pipeline_orchestrator` for the daily 02:00 UTC schedule. To run immediately, trigger it from the UI if no run is active.
+| DAG | Trigger | Role |
+| --- | --- | --- |
+| `telemetry_backfill` | Manual | Loads the October 2026 telemetry partitions for the first build |
+| `bronze_ingestion` | Orchestrator | Loads the six tables and four spreadsheets |
+| `dbt_transformation` | Orchestrator | Builds and tests the views after ingestion succeeds |
+| `pipeline_orchestrator` | Daily at 02:00 UTC or manual | Coordinates ingestion and transformation |
 
-Task logs are under `airflow/logs/`. To stop the stack while retaining the PostgreSQL volume, run `docker compose --env-file .env -f airflow/docker-compose.yaml down`.
+The daily schedule runs when the orchestrator and both child DAGs are unpaused.
+
+Task logs are under `airflow/logs/`. The command `docker compose --env-file .env -f airflow/docker-compose.yaml down` stops the stack and retains the PostgreSQL volume.
 
 ### Run ingestion without Airflow
 
-The [Python runner](ingestion/run_ingestion.py) reads the six tables, four spreadsheets and both October telemetry datasets. It writes to the configured S3 destination. Skip this step when using existing bronze files.
+The [Python runner](ingestion/run_ingestion.py) reads the six tables, four spreadsheets and both October telemetry datasets. It writes to the configured S3 destination.
 
 ```bash
 PYTHONPATH=. uv run python ingestion/run_ingestion.py
@@ -503,9 +527,7 @@ PYTHONPATH=. uv run python ingestion/run_ingestion.py
 
 ### Build locally with dbt
 
-The orchestrator already runs `dbt build`. For an independent local build, wait until Airflow has finished writing to the shared DuckDB file.
-
-From the repository root, run these commands after ingestion. The full build follows dependencies and runs tests across all layers.
+The local build reads the ingested Parquet files and runs model tests in dependency order. Airflow and the local CLI share the same DuckDB file.
 
 ```bash
 cd dbt
@@ -516,23 +538,23 @@ uv run dbt show --profiles-dir . --select fct_orders --limit 5
 
 ### Inspect the daily finance report
 
-From `dbt/`, preview the daily finance report after the build.
+The following query returns the first rows of the daily finance report from the `dbt/` directory.
 
 ```bash
 uv run dbt show --profiles-dir . --select mart_daily_financial_performance --limit 5
 ```
 
-Read `covered_contribution_profit` alongside `profit_coverage_pct`. If 80 of 100 delivered orders have a profit estimate, the total covers those 80 orders. Check coverage before attributing a change in daily contribution to restaurant or courier performance.
+`covered_contribution_profit` sums estimates for covered orders. If 80 of 100 delivered orders have an estimate, `profit_coverage_pct` is 80% and the total covers those 80 orders.
 
 ### Validate the build
 
-To rerun just the checks on existing views, use the following command from `dbt/`.
+From `dbt/`, this command runs the tests against existing views.
 
 ```bash
 uv run dbt test --profiles-dir .
 ```
 
-To enable the [SQL format check](.githooks/pre-commit) in a fresh clone with no existing hook configuration, run `git config --local core.hooksPath .githooks` from the repository root.
+The [pre-commit hook](.githooks/pre-commit) checks staged SQL formatting. Its repository-local Git setting is `core.hooksPath=.githooks`.
 
 ## Continuous integration and delivery
 
@@ -546,7 +568,7 @@ To enable the [SQL format check](.githooks/pre-commit) in a fresh clone with no 
 
 The [test dataset](tests/bronze.sql) includes a failed payment followed by a successful one, an approved refund, a duplicate GPS ping and a five-step app session. The [integration test](tests/test_dbt.py) creates local Parquet files for all 12 sources, including two snapshots of orders and support tickets. It checks that the order contributes 5 after fees, discounts, the refund and allocated shift cost. This catches calculation errors even when every key is unique.
 
-Run the application checks from the repository root with Python 3.14 and uv.
+The application checks run from the repository root with Python 3.14 and uv.
 
 ```bash
 uv sync --locked --group dev
@@ -557,9 +579,9 @@ uv run --locked python -m pytest -q
 
 ### Docker Hub releases
 
-Configure `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` as GitHub Actions secrets for an account with write access to `cdebites-pipeline`. After all checks pass, pushes and manual runs at the current tip of `main` publish the tested image under both the full Git commit SHA and `latest`. Pull requests never publish.
+The release job authenticates with the GitHub Actions secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`. After all checks pass, pushes and manual runs at the current tip of `main` publish the tested image to `cdebites-pipeline` under both the full Git commit SHA and `latest`. Pull requests run validation only.
 
-Use the SHA tag to select a specific release. To run that image with the local Compose configuration, set `DOCKERHUB_USERNAME` and `COMMIT_SHA` in your shell and run the following instead of the local build step.
+These commands pull the release identified by `COMMIT_SHA` and tag it with the local Compose image name.
 
 ```bash
 image="$DOCKERHUB_USERNAME/cdebites-pipeline:$COMMIT_SHA"
@@ -571,34 +593,23 @@ Publishing leaves running services and AWS infrastructure unchanged.
 
 ## Key findings
 
-These observations come from the saved bronze source profiles dated December 25, 2026. They describe that snapshot before staging and deduplication. Reproduce the counts with the [profiling queries](dbt/analyses/profiling/) against the same partitions.
+The [bronze source profiles](dbt/analyses/profiling/) capture the December 25, 2026 snapshot before staging and deduplication.
 
-| Observation | Implication for analysis |
-| --- | --- |
-| 15,500 orders, 38,754 line items and 17,327 payment records | Count orders at order grain. Compare collections using successful payments and reconcile by currency. The excess payment count alone does not establish how many orders were retried. |
-| 19.99% of order rows lacked a delivery timestamp | Measure completed delivery time on delivered orders. Inspect status before interpreting a missing timestamp as a delay. |
-| 72.37% of order rows had a null promo code | Separate orders with a code from those that match a campaign and satisfy its rules. |
-| 80% of 77,490 app events had no order ID | Start funnel analysis with sessions. An inner join to orders would discard most events. |
-| 120 restaurant records and 240 commission contract records | Match agreements by restaurant and effective date. A restaurant-only join risks counting an order more than once. |
-
-### Limitations
-
-- Contribution estimates assume the platform funds discounts. Pending refunds, peak bonuses and other operating expenses are excluded.
-- A valid campaign period and minimum subtotal do not establish geographic eligibility. The current model exposes the target city without enforcing it.
-- Preparation-to-pickup time includes any wait for pickup. Without a food-ready timestamp, that interval cannot isolate kitchen delays.
-- Orders and support tickets use the latest logical date independently. Other full extracts can contain repeated business keys across dates, and a late source can leave related datasets on different snapshots.
+| Dataset | Observed result |
+| --- | ---: |
+| Orders | 15,500 |
+| Order line items | 38,754 |
+| Payment records | 17,327 |
+| Orders without a delivery timestamp | 19.99% |
+| Orders without a promo code | 72.37% |
+| App events | 77,490 |
+| App events without an order ID | 80% |
+| Restaurants | 120 |
+| Commission contracts | 240 |
 
 ## FinOps and operating costs
 
-DuckDB uses local compute. The main AWS cost drivers are S3 storage, requests and data transferred to the machine running DuckDB. A view can scan remote files again on each query. Versioning also retains earlier objects after a retry.
-
-Backfill costs depend on the number and size of partitions read. Retained S3 versions also contribute to storage costs when a batch is rerun.
-
-## Engineering lessons
-
-- **Choose the unit of analysis first.** A ticket, payment attempt and order answer different questions. Keep all three available and aggregate before joining.
-- **Keep both business time and ingestion time.** A late GPS file belongs to its original partition. Its arrival time still matters when investigating gaps.
-- **Keep missing costs visible.** A zero delivery cost would overstate contribution for an uncovered order. Returning null lets the report show how many estimates are missing.
+DuckDB runs on local compute. AWS costs come from S3 storage, requests and data transfer. Storage includes previous object versions, and backfill traffic depends on the number and size of the partitions read.
 
 ## Author
 
