@@ -33,3 +33,5 @@ dbt/profiles.yml
 dbt/dbt_packages
 /tests
 dbt/ci/.user.yml
+
+/published

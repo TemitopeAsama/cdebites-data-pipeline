@@ -23,7 +23,8 @@ __pycache__/
 *.tfplan
 
 # Airflow runtime files
-/.airflow/
+.airflow/
+/logs/
 /airflow/logs/
 /airflow/config/airflow.cfg
 
@@ -38,3 +39,4 @@ __pycache__/
 # Local DuckDB databases
 *.duckdb
 *.duckdb.wal
+/published/
