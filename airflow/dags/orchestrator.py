@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from airflow.providers.standard.operators.trigger_dagrun import (
     TriggerDagRunOperator,
@@ -12,6 +12,7 @@ from airflow.sdk import dag
     schedule="0 2 * * *",
     catchup=False,
     max_active_runs=1,
+    dagrun_timeout=timedelta(hours=6),
     tags=["cdebites", "orchestration"],
 )
 def pipeline_orchestrator():

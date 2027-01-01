@@ -1,6 +1,9 @@
+import os
 from datetime import datetime, timedelta, timezone
 
 from airflow.sdk import dag, get_current_context, task, task_group
+
+from ingestion.sources import SHEETS, SUPABASE_TABLES, TELEMETRY, task_defaults
 
 
 @dag(
@@ -9,68 +12,38 @@ from airflow.sdk import dag, get_current_context, task, task_group
     schedule=None,
     catchup=False,
     max_active_runs=1,
-    max_active_tasks=1,
-    default_args={
-        "retries": 2,
-        "retry_delay": timedelta(minutes=2),
-    },
+    max_active_tasks=3,
+    default_args=task_defaults(45),
     tags=["cdebites", "bronze"],
 )
 def bronze_ingestion():
 
     @task
     def ingest_source(source_system, source_object):
-        from ingestion.extraction.gsheets_extractor import extract_sheet
-        from ingestion.extraction.ingest import ingest
-        from ingestion.extraction.supabase_extractor import extract_table
+        from ingestion.sources import load
 
         context = get_current_context()
-        logical_date = context["dag_run"].run_after.date()
-
-        if source_system == "supabase":
-            df = extract_table(source_object)
-        elif source_system == "google_sheets":
-            df = extract_sheet(source_object)
-        else:
-            raise ValueError(f"Unknown source: {source_system}")
-
-        return ingest(
-            df,
+        day = context["dag_run"].run_after.date()
+        if source_system == "s3_telemetry":
+            # Today's GPS partition is still being written at 02:00 UTC.
+            day -= timedelta(days=1)
+        return load(
             source_system,
             source_object,
-            logical_date,
+            day,
             context["run_id"],
             context["ti"].try_number,
         )
 
-    @task_group(group_id="supabase")
-    def supabase_tasks():
-        for table in [
-            "couriers",
-            "restaurants",
-            "users",
-            "orders",
-            "order_items",
-            "payments",
-        ]:
-            ingest_source.override(task_id=table)(
-                "supabase", table
-            )
+    @task_group
+    def source_group(system, names):
+        for name in names:
+            ingest_source.override(task_id=name)(system, name)
 
-    @task_group(group_id="google_sheets")
-    def gsheets_tasks():
-        for sheet in [
-            "support_refunds_disputes",
-            "restaurant_commission_contracts",
-            "marketing_campaign_promos",
-            "courier_shifts_incentives",
-        ]:
-            ingest_source.override(task_id=sheet)(
-                "google_sheets", sheet
-            )
-
-    supabase_tasks()
-    gsheets_tasks()
+    source_group.override(group_id="supabase")("supabase", SUPABASE_TABLES)
+    source_group.override(group_id="google_sheets")("google_sheets", SHEETS)
+    if os.getenv("CDE_DAILY_TELEMETRY") == "true":
+        source_group.override(group_id="telemetry")("s3_telemetry", TELEMETRY)
 
 
 bronze_ingestion()

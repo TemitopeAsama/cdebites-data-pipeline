@@ -1,6 +1,14 @@
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 
-from airflow.sdk import dag, get_current_context, task, task_group
+from airflow.sdk import Param, dag, get_current_context, task
+
+from ingestion.sources import (
+    FIRST_DAY,
+    LAST_DAY,
+    TELEMETRY,
+    partition_dates,
+    task_defaults,
+)
 
 
 @dag(
@@ -9,47 +17,41 @@ from airflow.sdk import dag, get_current_context, task, task_group
     schedule=None,
     catchup=False,
     max_active_runs=1,
-    max_active_tasks=1,
-    default_args={
-        "retries": 2,
-        "retry_delay": timedelta(minutes=2),
+    max_active_tasks=2,
+    params={
+        "start": Param(FIRST_DAY.isoformat(), type="string", format="date"),
+        "end": Param(LAST_DAY.isoformat(), type="string", format="date"),
     },
+    default_args=task_defaults(45),
     tags=["cdebites", "bronze", "telemetry"],
 )
 def s3_telemetry_ingestion():
 
     @task
-    def ingest_partition(dataset, partition_date):
-        from ingestion.extraction.ingest import ingest
-        from ingestion.extraction.s3_extractor import extract_partition
+    def dates():
+        params = get_current_context()["params"]
+        return partition_dates(
+            date.fromisoformat(params["start"]), date.fromisoformat(params["end"])
+        )
+
+    @task
+    def ingest_partition(dataset, day_iso):
+        from ingestion.sources import load
 
         context = get_current_context()
-        logical_date = date.fromisoformat(partition_date)
-
-        df = extract_partition(dataset, logical_date)
-
-        return ingest(
-            df,
+        return load(
             "s3_telemetry",
             dataset,
-            logical_date,
+            date.fromisoformat(day_iso),
             context["run_id"],
             context["ti"].try_number,
         )
 
-    @task_group
-    def ingest_dataset(dataset):
-        day = date(2026, 10, 1)
-
-        while day <= date(2026, 10, 31):
-            ingest_partition.override(
-                task_id=f"partition_{day:%Y%m%d}"
-            )(dataset, day.isoformat())
-
-            day += timedelta(days=1)
-
-    ingest_dataset.override(group_id="app_events")("app_events")
-    ingest_dataset.override(group_id="driver_gps_pings")("driver_gps_pings")
+    days = dates()
+    for dataset in TELEMETRY:
+        ingest_partition.override(task_id=dataset).partial(dataset=dataset).expand(
+            day_iso=days
+        )
 
 
 s3_telemetry_ingestion()

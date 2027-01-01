@@ -1,8 +1,9 @@
-import subprocess
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
 from airflow.sdk import dag, task
+
+from ingestion.sources import task_defaults
 
 
 @dag(
@@ -11,24 +12,17 @@ from airflow.sdk import dag, task
     schedule=None,
     catchup=False,
     max_active_runs=1,
-    default_args={
-        "retries": 2,
-        "retry_delay": timedelta(minutes=2),
-    },
+    default_args=task_defaults(65),
     tags=["cdebites", "transformation"],
 )
 def dbt_transformation():
 
     @task
     def transform_and_test():
-        project_root = Path(__file__).resolve().parents[2]
-        dbt_dir = project_root / "dbt"
+        from cdebites_data_pipeline import publish
 
-        subprocess.run(
-            ["dbt", "build", "--profiles-dir", "."],
-            cwd=dbt_dir,
-            check=True,
-        )
+        root = Path(__file__).resolve().parents[2]
+        publish(root / "dbt", root / "published")
 
     transform_and_test()
 

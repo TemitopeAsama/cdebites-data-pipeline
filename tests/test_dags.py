@@ -1,7 +1,9 @@
-"""Validate the DAG factories without triggering external work."""
+"""Load the DAGs locally without starting an Airflow scheduler."""
 
+import os
 import runpy
 from pathlib import Path
+from unittest.mock import patch
 
 DAGS = Path(__file__).resolve().parents[1] / "airflow/dags"
 
@@ -18,8 +20,22 @@ def test_pipeline():
         dag.validate()
         dags[dag.dag_id] = dag
 
-    assert len(dags["bronze_ingestion"].tasks) == 10
-    assert len(dags["telemetry_backfill"].tasks) == 62
+    for setting, expected in [("false", 10), ("true", 12)]:
+        with patch.dict(os.environ, CDE_DAILY_TELEMETRY=setting):
+            daily = runpy.run_path(str(DAGS / "bronze_ingestion.py"))[
+                "bronze_ingestion"
+            ]()
+            daily.validate()
+            assert len(daily.tasks) == expected
+    assert set(dags["telemetry_backfill"].task_ids) == {
+        "dates",
+        "app_events",
+        "driver_gps_pings",
+    }
+    assert dags["telemetry_backfill"].get_task("dates").downstream_task_ids == {
+        "app_events",
+        "driver_gps_pings",
+    }
     assert len(dags["dbt_transformation"].tasks) == 1
     pipeline = dags["pipeline_orchestrator"]
     load = pipeline.get_task("trigger_ingestion")
