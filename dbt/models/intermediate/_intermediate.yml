@@ -63,7 +63,7 @@ models:
     data_tests:
     - unique
     - not_null
-  - name: order_id
+  - name: started_at
     data_tests:
     - not_null
 - name: int_courier_telemetry

@@ -4,7 +4,9 @@ with
         select cast(date_day as date) as date_day
         from
             generate_series(
-                date '2026-01-01', date '2030-12-31', interval '1 day'
+                date '{{ var("calendar_start", "2026-01-01") }}',
+                date '{{ var("calendar_end", "2030-12-31") }}',
+                interval '1 day'
             ) as t(date_day)
 
     )

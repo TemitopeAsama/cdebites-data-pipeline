@@ -37,3 +37,17 @@ from orders
 left join promotions using (promo_code)
 
 where orders.promo_code is not null
+-- Match a reused code to the nearest campaign, even if it expired yesterday.
+qualify
+    row_number() over (
+        partition by orders.order_id
+        order by
+            greatest(
+                promotions.start_date - cast(orders.placed_at as date),
+                cast(orders.placed_at as date) - promotions.end_date,
+                0
+            ),
+            promotions.start_date desc,
+            promotions.campaign_promo_id
+    )
+    = 1

@@ -32,6 +32,7 @@ with
 
             orders.subtotal_amount - order_items.items_subtotal as subtotal_discrepancy
 
+        -- Joining three items to two payment attempts directly would give us six rows.
         from orders
         left join order_items using (order_id)
         left join payments using (order_id)

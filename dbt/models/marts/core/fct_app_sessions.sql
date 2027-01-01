@@ -4,13 +4,14 @@ select
     sessions.order_id,
     orders.restaurant_id,
 
-    cast(strftime(sessions.ordered_at, '%Y%m%d') as integer) as date_key,
+    cast(strftime(sessions.started_at, '%Y%m%d') as integer) as date_key,
 
-    hour(sessions.ordered_at) * 100 + minute(sessions.ordered_at) as time_key,
+    hour(sessions.started_at) * 100 + minute(sessions.started_at) as time_key,
 
     sessions.event_count,
     sessions.distinct_event_types,
 
+    sessions.started_at,
     sessions.opened_at,
     sessions.viewed_at,
     sessions.added_at,

@@ -1,6 +1,6 @@
 select
     date_key,
-    cast(ordered_at as date) as reporting_date,
+    cast(started_at as date) as reporting_date,
 
     count(*) as total_sessions,
     count(distinct user_id) as unique_users,

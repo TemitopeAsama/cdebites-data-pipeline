@@ -1,3 +1,13 @@
+-- A retry in Airflow doesn't mean the customer tried to pay twice.
+with
+    payments as (
+        select
+            *,
+            row_number() over (
+                partition by order_id order by created_at, payment_id
+            ) as payment_attempt_number
+        from {{ ref('stg_payments') }}
+    )
 select
     payments.payment_id,
     payments.order_id,
@@ -13,11 +23,12 @@ select
     payments.currency,
     payments.amount,
     payments.provider_txn_ref,
-    payments.attempt_number,
+    payments.attempt_number as ingestion_attempt_number,
+    payments.payment_attempt_number,
 
     payments.payment_status = 'succeeded' as is_successful,
     payments.payment_status = 'failed' as is_failed,
-    payments.attempt_number > 1 as is_retry,
+    payments.payment_attempt_number > 1 as is_retry,
 
     case
         when payments.payment_status = 'succeeded' then payments.amount else 0
@@ -26,5 +37,5 @@ select
     payments.created_at,
     payments.updated_at
 
-from {{ ref('stg_payments') }} payments
+from payments
 left join {{ ref('fct_orders') }} orders using (order_id)

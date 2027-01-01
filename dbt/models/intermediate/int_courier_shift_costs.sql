@@ -20,5 +20,9 @@ with
 
     )
 
-select *, round(shift_duration_hours * base_hourly_rate, 2) as base_shift_cost
+select
+    *,
+    cast(
+        round(shift_duration_hours * base_hourly_rate, 2) as decimal(14, 2)
+    ) as base_shift_cost
 from shift_costs

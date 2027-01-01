@@ -3,8 +3,13 @@ with
 
         select
             session_id,
-            max(user_id) as user_id,
-            max(order_id) as order_id,
+            first(user_id order by event_timestamp, event_id) filter (
+                where user_id is not null
+            ) as user_id,
+            first(order_id order by event_timestamp, event_id) filter (
+                where event_name = 'order_placed'
+            ) as order_id,
+            min(event_timestamp) as started_at,
 
             count(*) as event_count,
             count(distinct event_name) as distinct_event_types,
@@ -33,7 +38,11 @@ with
 select
     *,
 
-    distinct_event_types = 5 as is_complete_session,
+    opened_at is not null
+    and viewed_at is not null
+    and added_at is not null
+    and checkout_at is not null
+    and ordered_at is not null as is_complete_session,
 
     coalesce(
         opened_at <= viewed_at
