@@ -2,10 +2,10 @@ select
     contract_id,
     restaurant_id,
     trim(restaurant_name) as restaurant_name,
-    cast(commission_pct as decimal(12, 4)) as commission_pct,
-    cast(onboarding_fee as decimal(12, 2)) as onboarding_fee,
-    cast(effective_from as date) as effective_from,
-    cast(effective_to as date) as effective_to,
+    cast(nullif(trim(commission_pct), '') as decimal(12, 4)) as commission_pct,
+    cast(nullif(trim(onboarding_fee), '') as decimal(12, 2)) as onboarding_fee,
+    cast(nullif(trim(effective_from), '') as date) as effective_from,
+    cast(nullif(trim(effective_to), '') as date) as effective_to,
 
     ingested_at,
     run_id,
@@ -14,4 +14,7 @@ select
     logical_date,
     attempt_number
 
-from {{ source('google_sheets', 'restaurant_commission_contracts') }}
+from
+    (
+        {{ latest_snapshot('google_sheets', 'restaurant_commission_contracts') }}
+    ) as snapshot

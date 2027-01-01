@@ -19,7 +19,11 @@ select
     placed_at,
     preparing_at,
     picked_up_at,
-    delivered_at,
+    case
+        when typeof(delivered_at) = 'TIMESTAMP WITH TIME ZONE'
+        then timezone('UTC', cast(delivered_at as timestamptz))
+        else cast(delivered_at as timestamp)
+    end as delivered_at,
     cancelled_at,
     updated_at,
 

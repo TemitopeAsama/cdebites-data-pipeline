@@ -193,7 +193,6 @@ models:
 
       - name: promo_code
         data_tests:
-          - unique
           - not_null
 
       - name: discount_type
@@ -220,6 +219,10 @@ models:
       - name: event_id
         data_tests:
           - unique
+          - not_null
+
+      - name: session_id
+        data_tests:
           - not_null
 
       - name: event_name

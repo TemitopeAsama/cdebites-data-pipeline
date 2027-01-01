@@ -6,7 +6,7 @@ sources:
 
     config:
       meta:
-        external_location: "s3://cdebites-raw/bronze/google_sheets/{name}/**/*.parquet"
+        external_location: "{{ env_var('CDE_BRONZE_ROOT', 's3://' ~ env_var('S3_RAW_BUCKET', 'cdebites-raw') ~ '/bronze') }}/google_sheets/{name}/**/*.parquet"
 
     tables:
       - name: support_refunds_disputes

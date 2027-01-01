@@ -1,4 +1,4 @@
-with source_data as (select * from {{ source('supabase', 'couriers') }})
+with source_data as ({{ latest_snapshot('supabase', 'couriers') }})
 
 select
     courier_id,

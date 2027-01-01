@@ -6,6 +6,7 @@ with
         select *
         from source_data
 
+        -- A later copy would make the original ping look slower than it was.
         qualify
             row_number() over (
                 partition by ping_id order by received_at asc, ingested_at asc
