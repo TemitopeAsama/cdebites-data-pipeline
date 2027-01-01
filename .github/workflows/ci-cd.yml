@@ -41,7 +41,7 @@ jobs:
       - name: Check Python and dbt SQL
         run: |
           uv run --locked ruff check --select E,F,I --line-length 100 airflow/dags ingestion src tests
-          uvx --from shandy-sqlfmt==0.32.0 sqlfmt --check dbt/analyses dbt/macros dbt/models
+          uvx --from shandy-sqlfmt==0.32.0 sqlfmt --check dbt/analyses dbt/macros dbt/models dbt/tests
       - name: Parse the dbt project with the CI profile
         run: uv run --locked dbt parse --project-dir dbt --profiles-dir dbt/ci --target ci --no-partial-parse
       - name: Test ingestion, DAG dependencies and the full synthetic dbt build
@@ -49,6 +49,7 @@ jobs:
       - name: Validate Compose without project credentials
         run: |
           cp .env.example .env
+          cp dbt/ci/profiles.yml dbt/profiles.yml
           export GOOGLE_SERVICE_ACCOUNT_KEY_PATH="$RUNNER_TEMP/google.json"
           export AIRFLOW_JWT_SECRET="ci-validation-only"
           docker compose --env-file .env -f airflow/docker-compose.yaml config --quiet
