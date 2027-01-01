@@ -1,6 +1,10 @@
 resource "aws_s3_bucket" "raw" {
   bucket        = "${var.name_prefix}-raw"
-  force_destroy = true
+  force_destroy = false
+
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 resource "aws_s3_bucket_versioning" "raw" {
