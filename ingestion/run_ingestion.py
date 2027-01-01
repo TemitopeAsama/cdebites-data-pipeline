@@ -1,106 +1,47 @@
+import argparse
 import logging
-import sys
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 
-from extraction.gsheets_extractor import (
-    SHEET_ENV_VARS,
-    extract_sheet,
-)
-from extraction.ingest import ingest
-from extraction.s3_extractor import extract_partition
-from extraction.supabase_extractor import extract_table
-
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s %(levelname)s %(message)s",
+from ingestion.sources import (
+    FIRST_DAY,
+    LAST_DAY,
+    SHEETS,
+    SUPABASE_TABLES,
+    TELEMETRY,
+    load,
+    partition_dates,
 )
 
-log = logging.getLogger(__name__)
 
-RUN_ID = "manual-" + datetime.now(timezone.utc).strftime(
-    "%Y%m%dT%H%M%S"
-)
-
-TODAY = date.today()
-
-SUPABASE_TABLES = [
-    "couriers",
-    "restaurants",
-    "users",
-    "orders",
-    "order_items",
-    "payments",
-]
-
-S3_DATASETS = [
-    "app_events",
-    "driver_gps_pings",
-]
-
-S3_START = date(2026, 10, 1)
-S3_END = date(2026, 10, 31)
-
-
-def tasks():
-    for table in SUPABASE_TABLES:
-        yield f"supabase.{table}", lambda t=table: ingest(
-            extract_table(t),
-            "supabase",
-            t,
-            TODAY,
-            RUN_ID,
-        )
-
-    for name in SHEET_ENV_VARS:
-        yield f"sheets.{name}", lambda n=name: ingest(
-            extract_sheet(n),
-            "google_sheets",
-            n,
-            TODAY,
-            RUN_ID,
-        )
-
-    for dataset in S3_DATASETS:
-        day = S3_START
-
-        while day <= S3_END:
-            yield f"s3.{dataset}.{day}", lambda ds=dataset, d=day: ingest(
-                extract_partition(ds, d),
-                "s3_telemetry",
-                ds,
-                d,
-                RUN_ID,
-            )
-
-            day += timedelta(days=1)
+def tasks(today, dates):
+    for system, names in (("supabase", SUPABASE_TABLES), ("google_sheets", SHEETS)):
+        for name in names:
+            yield system, name, today
+    for name in TELEMETRY:
+        for day in dates:
+            yield "s3_telemetry", name, date.fromisoformat(day)
 
 
 def main() -> int:
-    failures = []
-
-    for name, task in tasks():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--start", type=date.fromisoformat, default=FIRST_DAY)
+    parser.add_argument("--end", type=date.fromisoformat, default=LAST_DAY)
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO)
+    now = datetime.now(timezone.utc)
+    run_id = f"manual-{now:%Y%m%dT%H%M%S%f}"
+    failures = 0
+    for system, name, day in tasks(now.date(), partition_dates(args.start, args.end)):
         try:
-            result = task()
-
-            log.info(
-                "OK %s -> %s (%s rows)",
-                name,
-                result["key"],
-                result["rows"],
+            result = load(system, name, day, run_id)
+            logging.info(
+                "%s wrote %s rows to %s", run_id, result["rows"], result["key"]
             )
-
         except Exception:
-            log.exception("FAIL %s", name)
-            failures.append(name)
-
-    log.info(
-        "Run %s finished: %d failed",
-        RUN_ID,
-        len(failures),
-    )
-
-    return 1 if failures else 0
+            logging.exception("Failed to load %s.%s for %s", system, name, day)
+            failures += 1
+    return int(bool(failures))
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())
