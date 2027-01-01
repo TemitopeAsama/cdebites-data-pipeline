@@ -26,12 +26,12 @@ The [integration test](tests/test_dbt.py) follows this order through the pipelin
 ## Architecture
 
 <a href="docs/diagrams/architecture.png">
-  <img src="docs/diagrams/architecture.png" width="100%" alt="Daily Supabase and Google Sheets snapshots and a manual telemetry backfill feed S3 Parquet files. dbt and DuckDB build ten reporting views.">
+  <img src="docs/diagrams/architecture.png" width="100%" alt="Daily Supabase and Google Sheets snapshots and a manual telemetry backfill feed S3 Parquet files. dbt and DuckDB build ten reports.">
 </a>
 
 At 02:00 UTC each day, [Airflow](airflow/dags/orchestrator.py) starts ten Python tasks, one for each Supabase table and Google Sheet. Once the [ingestion DAG](airflow/dags/bronze_ingestion.py) succeeds, Airflow runs [`dbt build`](airflow/dags/dbt_transformation.py). DuckDB reads the Parquet files directly from S3 and runs the SQL for all 46 models.
 
-I kept [historical telemetry](airflow/dags/telemetry_backfill.py) separate from the daily schedule. A manual run loads October 2026 one day at a time, with 31 tasks for app events and 31 for GPS pings.
+The [telemetry backfill](airflow/dags/telemetry_backfill.py) takes an inclusive date range. It defaults to October 2026, with one task per day for each dataset. Setting `CDE_DAILY_TELEMETRY=true` adds yesterday’s events and GPS pings to the morning run.
 
 | Source | What gets loaded |
 | --- | --- |
@@ -46,7 +46,7 @@ I used [Python extractors](docs/decisions.md) so Airflow could handle scheduling
 
 For example, a GPS file from October 1 still lands under `year=2026/month=10/day=01/` if it arrives on October 3. The row carries both dates. `logical_date` records October 1 and `ingested_at` records the October 3 load in UTC.
 
-`source_system` and `source_object` identify the input. `run_id` and `attempt_number` identify the Airflow run and retry. Each retry writes to the same S3 key. Bucket versioning keeps the previous file.
+`source_system` and `source_object` identify the input. `run_id` and `attempt_number` identify the Airflow run and retry. Each retry writes to the same S3 key. A JSON file under `manifests/` records the row count, file size and elapsed time. Bucket versioning keeps the previous file.
 
 </details>
 
@@ -75,7 +75,7 @@ uv sync --locked --group dev
 uv run --locked python -m pytest tests/test_dbt.py -q
 ```
 
-The test writes temporary Parquet files for all 12 sources, builds the dbt views in DuckDB and checks the reports. It also verifies that [snapshot selection](dbt/macros/latest_snapshot.sql) picks up the newest orders and support tickets.
+The test writes temporary Parquet files for all 12 sources, builds the dbt tables in DuckDB and checks the reports. It also verifies that [snapshot selection](dbt/macros/latest_snapshot.sql) uses the same run for all ten daily snapshots. A partial third load checks that a failed build leaves the last report intact.
 
 <details>
 <summary>Check the S3 path for a single order without uploading anything</summary>
@@ -126,6 +126,8 @@ cp -n .env.example .env
 | Spreadsheet IDs | `GSHEET_SUPPORT_REFUNDS_DISPUTES_ID`, `GSHEET_RESTAURANT_COMMISSION_CONTRACTS_ID`, `GSHEET_MARKETING_CAMPAIGN_PROMOS_ID`, `GSHEET_COURIER_SHIFTS_INCENTIVES_ID` |
 | Airflow API | `AIRFLOW_JWT_SECRET` shared by all Airflow services |
 
+By default, each run takes full snapshots. With `CDE_INCREMENTAL=true`, the extractor compares each order and payment ID and its `updated_at` value with yesterday’s Parquet file. It fetches new and changed rows from Supabase, drops deleted IDs and writes a complete snapshot. This mode needs read access to the previous snapshot and an `updated_at` value that changes with every edit.
+
 The Supabase account reads the six tables in `cde_capstone_project`. The Google service account needs viewer access to all four spreadsheets. Compose mounts the key from its absolute host path at `/opt/airflow/secrets/google.json`.
 
 The AWS profiles live in `~/.aws/`. The source profile reads the folders under `S3_SOURCE_PREFIX`, the parent of `app_events/` and `driver_gps_pings/`. The destination profile writes to `S3_RAW_BUCKET`.
@@ -138,7 +140,7 @@ grep -q '^AIRFLOW_JWT_SECRET=' .env || printf '\nAIRFLOW_JWT_SECRET=%s\n' "$(ope
 
 ### Configure DuckDB
 
-The [dbt sources](dbt/models/staging/) point to `s3://cdebites-raw/bronze/`. In `dbt/profiles.yml`, `your-reader-profile` is the name of the AWS profile that can list and read those files.
+The [dbt sources](dbt/models/staging/) default to `s3://cdebites-raw/bronze/`. Airflow reads `S3_RAW_BUCKET` from the environment. The local dbt CLI reads the same variable when exported in the shell. In `dbt/profiles.yml`, `your-reader-profile` is the name of the AWS profile that can list and read those files.
 
 ```yaml
 cdebites:
@@ -148,6 +150,8 @@ cdebites:
       type: duckdb
       path: cdebites.duckdb
       threads: 1
+      settings:
+        TimeZone: UTC
       extensions: [httpfs, aws]
       secrets:
         - type: s3
@@ -171,6 +175,8 @@ docker compose --env-file .env -f airflow/docker-compose.yaml up -d \
 docker compose --env-file .env -f airflow/docker-compose.yaml ps
 ```
 
+The scheduler reads the source credentials and mounts `dbt/profiles.yml` read-only. With an Airflow email backend configured, `CDE_ALERT_EMAIL` receives task failures after the last retry.
+
 The [Airflow UI](http://127.0.0.1:8080) starts with the DAGs paused.
 
 1. For the first load, unpause and trigger `telemetry_backfill`. Wait for both October datasets to finish loading.
@@ -189,7 +195,9 @@ PYTHONPATH=. uv run python ingestion/run_ingestion.py
 
 ### Build locally with dbt
 
-Airflow and the local CLI share `dbt/cdebites.duckdb`. From the repository root, these commands build the views and show five orders.
+Airflow builds a new database in a temporary directory. Once the tests pass, the new file replaces `published/reports.duckdb`. The same release runs locally with `uv run cdebites-data-pipeline` from the repository root.
+
+For development, these commands build a separate `dbt/cdebites.duckdb` and show five orders.
 
 ```bash
 cd dbt
@@ -198,7 +206,7 @@ uv run dbt build --profiles-dir .
 uv run dbt show --profiles-dir . --select fct_orders --limit 5
 ```
 
-From the same `dbt/` directory, preview the daily finance report or rerun the tests on the existing views.
+From the same `dbt/` directory, preview the daily finance report or rerun the tests on the existing tables.
 
 ```bash
 uv run dbt show --profiles-dir . --select mart_daily_financial_performance --limit 5
@@ -222,7 +230,7 @@ The [daily finance report](dbt/models/marts/finance/mart_daily_financial_perform
 | --- | --- | --- |
 | [Campaign performance](dbt/models/marts/marketing/mart_campaign_performance.sql) | Campaign promotion | Redemptions, minimum subtotal violations, out-of-period use and delivery completion |
 | [Customer performance](dbt/models/marts/marketing/mart_customer_performance.sql) | Customer | Delivered spend, promotional order share and repeat purchases |
-| [App journey](dbt/models/marts/marketing/mart_app_journey_performance.sql) | Order event date | Sessions reaching each step, event completeness and average step durations |
+| [App journey](dbt/models/marts/marketing/mart_app_journey_performance.sql) | Session start date | Sessions reaching each step, event completeness and average step durations |
 
 | Operations | One row per | Measures |
 | --- | --- | --- |
@@ -263,7 +271,7 @@ The [core models](dbt/models/marts/core/) contain seven facts and six dimensions
 | [`fct_payments`](dbt/models/marts/core/fct_payments.sql) | Payment attempt | Payment creation | Successful collections, failures and retries |
 | [`fct_refunds`](dbt/models/marts/core/fct_refunds.sql) | Support ticket | Ticket creation | Approved versus pending amounts and tickets without a matching order |
 | [`fct_courier_shifts`](dbt/models/marts/core/fct_courier_shifts.sql) | Courier shift | Shift start | Deliveries per hour and unallocated base cost |
-| [`fct_app_sessions`](dbt/models/marts/core/fct_app_sessions.sql) | App session | First order placement event | Missing steps, event sequence and time to checkout |
+| [`fct_app_sessions`](dbt/models/marts/core/fct_app_sessions.sql) | App session | First session event | Missing steps, event sequence and time to checkout |
 | [`fct_driver_gps_pings`](dbt/models/marts/core/fct_driver_gps_pings.sql) | Deduplicated GPS ping | Device timestamp | Reception latency, courier assignment and delivery status |
 
 `dim_date` covers 2026–2030 with integer YYYYMMDD keys. `dim_time` covers all 1,440 minutes with integer HHMM keys.
@@ -341,7 +349,7 @@ config:
 erDiagram
     direction TB
     DIM_USERS ||--o{ FCT_APP_SESSIONS : starts
-    FCT_ORDERS ||--o{ FCT_APP_SESSIONS : "linked sessions"
+    FCT_ORDERS |o--o{ FCT_APP_SESSIONS : "linked sessions"
     FCT_ORDERS ||--o{ FCT_DRIVER_GPS_PINGS : "tracked by"
     DIM_COURIERS ||--o{ FCT_DRIVER_GPS_PINGS : sends
     DIM_USERS {
@@ -441,20 +449,21 @@ cdebites-data-pipeline/
 │   │   ├── bronze_ingestion.py       Supabase and Google Sheets snapshots
 │   │   ├── telemetry_backfill.py     Historical app events and GPS pings
 │   │   └── dbt_transformation.py     dbt build and tests
-│   ├── docker-compose.yaml           Airflow services and PostgreSQL
-│   └── Dockerfile                    Airflow image with the Airbyte provider
+│   └── docker-compose.yaml           Airflow services and PostgreSQL
 ├── ingestion/
 │   ├── common/                       Settings, audit fields and S3 storage
 │   ├── extraction/                   Source readers and Parquet ingestion
+│   ├── sources.py                     Source list and date ranges
 │   └── run_ingestion.py              Standalone ingestion runner
 ├── dbt/
 │   ├── analyses/profiling/           20 source profiling queries
 │   ├── ci/profiles.yml               DuckDB profile for synthetic data
 │   ├── dbt_project.yml               Model and project configuration
 │   ├── macros/                       Snapshot selection and profiling
+│   ├── tests/                        Snapshot, shift cost and campaign checks
 │   └── models/
-│       ├── staging/                  12 source views and source definitions
-│       ├── intermediate/             11 order, shift, session and tracking views
+│       ├── staging/                  12 staging tables and source definitions
+│       ├── intermediate/             11 order, shift, session and tracking tables
 │       └── marts/
 │           ├── core/                 6 dimensions and 7 facts
 │           ├── finance/              3 finance reports
@@ -492,11 +501,11 @@ cdebites-data-pipeline/
 ```bash
 uv sync --locked --group dev
 uv run --locked ruff check --select E,F,I --line-length 100 airflow/dags ingestion src tests
-uvx --from shandy-sqlfmt==0.32.0 sqlfmt --check dbt/analyses dbt/macros dbt/models
+uvx --from shandy-sqlfmt==0.32.0 sqlfmt --check dbt/analyses dbt/macros dbt/models dbt/tests
 uv run --locked python -m pytest -q
 ```
 
-dbt defines **204 data tests** across [staging](dbt/models/staging/_staging.yml) (65), [intermediate](dbt/models/intermediate/_intermediate.yml) (25), [core](dbt/models/marts/core/_core.yml) (81), [finance](dbt/models/marts/finance/_finance.yml) (10), [marketing](dbt/models/marts/marketing/_marketing.yml) (11) and [operations](dbt/models/marts/operations/_operations.yml) (12).
+dbt runs **206 data tests**. Three [SQL tests](dbt/tests/) cover batch consistency, overlapping campaigns and shift costs. The other 203 cover [staging](dbt/models/staging/_staging.yml) (65), [intermediate](dbt/models/intermediate/_intermediate.yml) (25), [core](dbt/models/marts/core/_core.yml) (80), [finance](dbt/models/marts/finance/_finance.yml) (10), [marketing](dbt/models/marts/marketing/_marketing.yml) (11) and [operations](dbt/models/marts/operations/_operations.yml) (12).
 
 The [pre-commit hook](.githooks/pre-commit) checks staged SQL files with sqlfmt when `core.hooksPath` is set to `.githooks`.
 

@@ -1,45 +1,25 @@
-# Decision Log
+# Design decisions
 
-## Decision 1: I chose Python over Airbyte for the following reasons:
+## Why I used Python for extraction
 
-**Decision:** Extraction is done with custom Python, run as Airflow tasks.
+I had three sources and Airflow already handled scheduling and retries. With small Python extractors I could put the Airflow run ID on every row and keep the task logs in one place.
 
-**Reasons:**
+## Why each day gets a complete snapshot
 
-- Metadata Control: Python lets me define my own audit columns including the Airflow run ID. 
-- Scale of the problem: There are only three sources which I think Python can ingest successfully. With more sources, Airbyte could be more suited. Here, it is an overkill.
-- Single source of truth: Airbyte packs its own scheduler and logs thus creating a second source of truth and failure. Python taks keep retries, schedules and logs in Airflow alone.
-- Lower overhead: Airbyte also packs its own extra containers, credentials and IAM. It is also RAM-expensive to run locally. Just nah.
+A support agent can approve a refund after the customer receives the order. A second payment attempt can arrive after the first one fails. I wanted to keep the original files and still make the current figures easy to query.
 
-Growth path: Considering scale, as CDEBites grows and has more SaaS sources, Python could then be substituted for Airbyte to handle extraction.
+The [snapshot macro](../dbt/macros/latest_snapshot.sql) selects the newest day for each table or sheet. A separate test checks that all ten inputs came from the same run. Within that day, duplicate IDs stay visible to the key tests.
 
-## Decision 2: Audit metadata on every raw row
+The optional incremental extractor compares each order and payment with yesterday’s copy by ID and update time. Using the current list of IDs accounts for deletions. An edit to an old order still gets picked up when its timestamp changes. A missing previous file triggers a full read.
 
-| Column | Purpose |
-|---|---|
-| `ingested_at` | When the row landed in the raw layer (UTC) |
-| `run_id` | The pipeline run that wrote it (the Airflow run ID) |
-| `source_system` | Where it came from: `supabase`, `s3_events`, `google_sheets` |
-| `source_object` | The specific table, file path or sheet tab |
-| `logical_date` | The day of data the run was meant to cover, which differs from when it ran and matters for late-arriving data |
-| `attempt_number` | Which retry produced the row |
+## Why I kept two dates
 
-## Decision 3: Ingestion strategy per source
+A late GPS file has a date in its folder and a time when we actually picked it up. The first becomes `logical_date`, the second becomes `ingested_at`. The original dataset is recorded in `source_system` and `source_object`. The pair `run_id` and `attempt_number` tells me which task attempt wrote the row.
 
-Choices were made using the checklist **F**ast **S**ystems **C**apture **D**ata **C**heaply (Freshness, Size, Change visibility, Deletes and history, Cost).
+## How the reports count retries
 
-| Source | Behavior | Strategy |
-|---|---|---|
-| Supabase (OLTP) | Large tables (orders, payments) that change after creation; `created_at`/`updated_at` available; deletes and history matter | Daily incremental load using a watermark; small dimension tables fully reloaded |
-| S3 partitions (events, GPS) | Append-only and very large; partitioned by day; late partitions possible | Process by daily partition; deletes not needed; storage cost monitored |
-| Google Sheets | Small, edited manually (possibly at end of day); no row-level change tracking; history needed | Full load each run, keeping daily snapshots to detect changes |
+Airflow can upload the same payments file twice. The customer might still have paid on the first try. The [payment fact](../dbt/models/marts/core/fct_payments.sql) keeps the ingestion attempt separate and numbers payments within each order by creation time. Payment ID breaks ties when two records share a timestamp.
 
-Overall Strategy: Daily freshness / daily batch with incremental loads.
+## How I split courier pay
 
-## Decision 4: Handling updates, deletes and history
-
-**Ingestion (raw layer):**
-- Pull changed rows using a watermark + a lookback window to catch late changes.
-- Periodic ID reconciliation (compare source IDs with the warehouse) detects hard deletes. To check: whether Supabase soft-deletes or hard-deletes.
-
-S3 files timestamps are only seconds away from one another so they are not a reliable watermark. A reliable watermark would be the folder date + timestamp
+Three deliveries on an €8 shift get €2.67, €2.67 and €2.66 in delivery order. This keeps the sum at €8. If a delivery falls outside every recorded shift, its contribution stays unknown. The finance report shows the share of deliveries with an estimate.
