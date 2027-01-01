@@ -1,6 +1,4 @@
--- Check each child reference against its parent across all available partitions.
--- Read each pair as child source, table and foreign key followed by parent source,
--- table and key.
+-- Did support leave the order ID blank or enter one we can't find?
 {% set relationships = [
 
     ('supabase', 'orders', 'user_id',
@@ -26,7 +24,6 @@
 
 ] %}
 
--- Keep null references separate from populated keys that have no matching parent.
 {% for child_source, child_table, foreign_key, parent_source, parent_table, primary_key in relationships %}
 
     {{ profile_relationship(

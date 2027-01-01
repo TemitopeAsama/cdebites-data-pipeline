@@ -1,9 +1,8 @@
--- Start with a column profile to check the types and completeness of GPS measurements.
+-- A phone can send the same ping twice. How many extra rows does that give us?
 {{ profile_source(source('s3_telemetry', 'driver_gps_pings')) }}
 
 union all by name
 
--- Count excess occurrences of non-null ping IDs separately from missing IDs.
 select
     'key_checks' as section,
     count(*) as total_rows,

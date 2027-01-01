@@ -1,3 +1,2 @@
--- Check which ticket fields are populated before using support records to reconcile
--- refunds.
+-- Only approved refunds reduce what we earned on an order.
 {{ profile_source(source('google_sheets', 'support_refunds_disputes')) }}

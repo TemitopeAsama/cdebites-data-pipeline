@@ -1,5 +1,4 @@
--- Compare repeated ping IDs across files and reception times to distinguish replays
--- from changed readings.
+-- Did the GPS reading change, or did we receive the same ping twice?
 with
     duplicate_groups as (
 
@@ -8,7 +7,6 @@ with
             count(*) as occurrence_count,
             count(distinct source_file) as file_count,
             count(distinct received_at) as reception_count,
-            -- Exclude delivery metadata so a retransmission can have the same payload.
             count(
                 distinct(
                     courier_id,
@@ -31,8 +29,6 @@ with
 
     )
 
--- Each row counts ID groups sharing the same pattern. A payload count above one means
--- the readings differ.
 select
     occurrence_count,
     file_count,

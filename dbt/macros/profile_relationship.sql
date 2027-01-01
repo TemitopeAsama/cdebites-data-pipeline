@@ -1,5 +1,4 @@
--- Classify each child row by its foreign key. Null, orphan and matched counts should
--- sum to total_rows.
+-- Count each child row once, even when its parent appears in several snapshots.
 {% macro profile_relationship(child, parent, foreign_key, primary_key) %}
 
     select
@@ -19,8 +18,6 @@
 
     from {{ child }} c
 
-    -- Deduplicate parent keys first so repeated parent snapshots cannot multiply
-    -- child rows.
     left join
         (
             select distinct {{ adapter.quote(primary_key) }} as parent_key

@@ -1,5 +1,4 @@
--- Break down headings outside [0, 360) by value to spot recurring codes such as 360.
--- A null heading has no direction to evaluate and is excluded.
+-- How often do we get 360° instead of 0° for north?
 select heading_deg, count(*) as occurrence_count
 
 from {{ source('s3_telemetry', 'driver_gps_pings') }}

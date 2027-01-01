@@ -1,5 +1,4 @@
--- Count violations independently. A single ping can fail several checks.
--- Use the column profile to check missing readings, which range comparisons skip.
+-- One ping can fail several checks, so these counts can overlap.
 select
     count(*) as total_rows,
 
@@ -15,7 +14,7 @@ select
 
     count(*) filter (where accuracy_m < 0) as invalid_accuracy,
 
-    -- A negative delay can indicate clock skew between the device and the receiver.
+    -- The phone and server clocks can be out of sync.
     count(*) filter (where received_at < ping_timestamp) as negative_reception_latency
 
 from {{ source('s3_telemetry', 'driver_gps_pings') }}

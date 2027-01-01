@@ -1,5 +1,4 @@
--- Return one row per column in the supplied relation using DuckDB SUMMARIZE.
--- Use approx_unique for exploration and profile_key for exact identifier counts.
+-- DuckDB estimates distinct counts here. Use profile_key for exact counts.
 {% macro profile_source(relation) %}
 
     select

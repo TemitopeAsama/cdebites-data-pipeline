@@ -1,3 +1,4 @@
+-- Which cells would break a date or amount conversion in staging?
 {% set checks = [
     ('support_refunds_disputes', 'refund_amount', 'decimal(12, 2)'),
     ('support_refunds_disputes', 'created_at', 'timestamptz'),
@@ -29,7 +30,7 @@
 
         count(*) filter (
             where
-                {{ adapter.quote(column_name) }} is not null
+                nullif(trim({{ adapter.quote(column_name) }}), '') is not null
                 and try_cast({{ adapter.quote(column_name) }} as {{ target_type }})
                 is null
         ) as failed_casts

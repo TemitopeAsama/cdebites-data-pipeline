@@ -1,2 +1,2 @@
--- Check user ID cardinality and missing attributes before grouping orders by customer.
+-- How much of the customer data can we break down by city and account status?
 {{ profile_source(source('supabase', 'users')) }}

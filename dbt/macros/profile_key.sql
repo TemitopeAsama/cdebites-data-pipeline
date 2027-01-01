@@ -1,5 +1,4 @@
--- Return one summary row for the named dataset and candidate key.
--- Each occurrence after the first of a non-null key contributes to duplicate_ids.
+-- If one ID appears three times, it adds two to duplicate_ids.
 {% macro profile_key(relation, dataset_name, key_name) %}
 
     select

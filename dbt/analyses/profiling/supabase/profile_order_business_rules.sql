@@ -1,5 +1,4 @@
--- Compare violation counts by order status. An order can contribute to more than one
--- count.
+-- An order can have a bad total and a missing courier. Count both.
 select
     order_status,
     count(*) as total_orders,
@@ -12,15 +11,13 @@ select
             or total_amount < 0
     ) as negative_amounts,
 
-    -- Allow a difference of up to 0.01 when reconciling the total after fees and
-    -- discounts.
+    -- A cent can disappear when a percentage discount gets rounded.
     count(*) filter (
         where
             abs(total_amount - (subtotal_amount + delivery_fee - discount_amount))
             > 0.01
     ) as amount_mismatches,
 
-    -- Check the sequence only where both timestamps in a comparison are present.
     count(*) filter (
         where
             preparing_at < placed_at
@@ -29,7 +26,6 @@ select
             or cancelled_at < placed_at
     ) as invalid_timestamp_sequences,
 
-    -- Delivery and cancellation are mutually exclusive outcomes.
     count(*) filter (
         where delivered_at is not null and cancelled_at is not null
     ) as conflicting_outcomes,

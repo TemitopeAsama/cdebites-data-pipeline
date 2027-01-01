@@ -1,3 +1,4 @@
+-- Compare the raw column types side by side before choosing casts for staging.
 {% set datasets = [
     ('supabase', 'restaurants'),
     ('supabase', 'users'),

@@ -1,3 +1,2 @@
--- Check how the sheet stores shift IDs and incentive values before calculating
--- courier payouts.
+-- A missing shift time or hourly rate leaves us without a delivery cost.
 {{ profile_source(source('google_sheets', 'courier_shifts_incentives')) }}

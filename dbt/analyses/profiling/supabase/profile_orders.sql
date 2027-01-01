@@ -1,3 +1,2 @@
--- Inspect order amounts and lifecycle timestamps. Use the status breakdown in
--- profile_order_business_rules to investigate gaps.
+-- We expect cancelled orders to have no delivery time.
 {{ profile_source(source('supabase', 'orders')) }}

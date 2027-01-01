@@ -1,5 +1,4 @@
--- Compare candidate keys across all bronze files.
--- Each entry specifies the source, table and key column for one output row.
+-- These counts include every snapshot. The same order can show up on several days.
 {% set datasets = [
     ('supabase', 'couriers', 'courier_id'),
     ('supabase', 'restaurants', 'restaurant_id'),

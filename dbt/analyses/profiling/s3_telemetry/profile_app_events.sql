@@ -1,3 +1,2 @@
--- Inspect event fields for sparse attributes and use approximate cardinality to spot
--- likely identifiers.
+-- A customer can browse before placing an order, so we expect gaps in order_id.
 {{ profile_source(source('s3_telemetry', 'app_events')) }}
