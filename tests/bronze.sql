@@ -65,3 +65,13 @@ select 'ping' ping_id, 'c' courier_id, 'o' order_id,
     80 battery_pct, 'gps.parquet' source_file,
     ping_timestamp + delay_seconds * interval '1 second' received_at
 from (values (2), (7)) t(delay_seconds);
+
+insert into marketing_campaign_promos
+select * replace ('expired' as campaign_promo_id, '2025-10-01' as start_date, '2025-10-31' as end_date)
+from marketing_campaign_promos;
+
+insert into app_events
+select * replace ('abandoned' as session_id, 'extra' as event_id)
+from app_events where event_name = 'app_opened';
+
+update restaurant_commission_contracts set effective_to = '';

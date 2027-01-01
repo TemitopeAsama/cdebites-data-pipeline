@@ -10,9 +10,4 @@ macro-paths: ["macros"]
 
 models:
   cdebites:
-    staging:
-      +materialized: view
-    # intermediate:
-    #   +materialized: view
-    # marts:
-    #   +materialized: table
+    +materialized: table
